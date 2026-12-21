@@ -1,18 +1,20 @@
-// panels.js — the three zoom panels of The Last Broadcast: cabinet combination
-// wheels, the big tuning dial, and the door keypad. Each panel floats over the
-// room (the room stays visible around it) and publishes its button rects so
+// panels.js — the zoom panels of The Last Broadcast: cabinet combination
+// wheels, the big tuning dial, the door keypad, and the clue journal that
+// records every deduction lock by lock. Each panel floats over the room
+// (the room stays visible around it) and publishes its button rects so
 // input.js clicks exactly what is drawn here.
 
-import { G, signal, TARGET_FREQ } from './state.js';
+import { G, signal, TARGET_FREQ, journalEntries, keepsakesFound } from './state.js';
 import { PAL, rr, txt, icon, drawWave, drawKnob, freqAngle, SANS, MONO } from './room.js';
 
 export const PANEL_RECTS = {
   cabinet: { x: 330, y: 138, w: 620, h: 428 },
   dial: { x: 330, y: 138, w: 620, h: 428 },
   keypad: { x: 896, y: 338, w: 356, h: 260 },
+  journal: { x: 300, y: 104, w: 680, h: 476 },
 };
 
-export const DIAL_PANEL = { cx: 640, cy: 362, r: 130 };
+export const DIAL_PANEL = { cx: 640, cy: 356, r: 108 };
 
 function panelShell(ctx, rect, title, dim = 0.4) {
   // a light dim only: the room (and its clues) stays readable around the panel
@@ -156,19 +158,19 @@ function drawDialPanel(ctx, rect, t) {
   ctx.stroke();
   drawKnob(ctx, cx, cy, 44);
   // big readout, top-left of the panel, clear of the dial face
-  rr(ctx, rect.x + 28, rect.y + 76, 176, 56, 10);
+  rr(ctx, rect.x + 24, rect.y + 72, 158, 56, 10);
   ctx.fillStyle = '#04141c';
   ctx.fill();
   ctx.strokeStyle = G.tuned ? PAL.green : PAL.brassDark;
   ctx.lineWidth = 2.5;
   ctx.stroke();
-  txt(ctx, `${G.freq.toFixed(1)}`, rect.x + 98, rect.y + 105, 42,
+  txt(ctx, `${G.freq.toFixed(1)}`, rect.x + 88, rect.y + 101, 40,
     G.tuned ? PAL.green : PAL.amberHot, 'center', MONO);
-  txt(ctx, 'MHz', rect.x + 172, rect.y + 112, 17, PAL.ivoryDim, 'center', SANS);
-  // signal meter, top-right
-  const mx = rect.x + rect.w - 206;
-  txt(ctx, 'SIGNAL', mx + 89, rect.y + 88, 14, PAL.ivoryDim, 'center', SANS);
-  rr(ctx, mx, rect.y + 102, 178, 22, 7);
+  txt(ctx, 'MHz', rect.x + 156, rect.y + 108, 16, PAL.ivoryDim, 'center', SANS);
+  // signal meter, top-right, also clear of the dial face
+  const mx = rect.x + rect.w - 188;
+  txt(ctx, 'SIGNAL', mx + 82, rect.y + 84, 14, PAL.ivoryDim, 'center', SANS);
+  rr(ctx, mx, rect.y + 98, 164, 22, 7);
   ctx.fillStyle = '#04141c';
   ctx.fill();
   ctx.strokeStyle = PAL.brassDark;
@@ -176,12 +178,12 @@ function drawDialPanel(ctx, rect, t) {
   ctx.stroke();
   const sig = signal();
   if (sig > 0.02) {
-    rr(ctx, mx + 3, rect.y + 105, 172 * sig, 16, 5);
+    rr(ctx, mx + 3, rect.y + 101, 158 * sig, 16, 5);
     ctx.fillStyle = G.tuned ? PAL.green : PAL.amber;
     ctx.fill();
   }
   txt(ctx, G.tuned ? 'LOCKED — NIGHT SERVICE' : sig > 0.6 ? 'almost there…' : 'static…',
-    mx + 89, rect.y + 146, 16, G.tuned ? PAL.green : PAL.ivoryDim, 'center', SANS);
+    mx + 164, rect.y + 140, 15, G.tuned ? PAL.green : PAL.ivoryDim, 'right', SANS);
   // waveform strip along the bottom, between the step buttons
   drawWave(ctx, rect.x + 232, rect.y + rect.h - 72, rect.w - 464, 58, t);
   for (const b of dialButtons(rect)) {
@@ -236,6 +238,37 @@ function drawKeypadPanel(ctx, rect) {
   }
 }
 
+// ---- clue journal --------------------------------------------------------------
+
+function journalButtons(rect) {
+  return [{ id: 'close', ...closeRect(rect) }];
+}
+
+// The Station Log opened flat: one ruled page per lock, deductions checked
+// off as they are earned, sealed entries still blank. J toggles it.
+function drawJournalPanel(ctx, rect) {
+  panelShell(ctx, rect, 'CLUE JOURNAL — STATION LOG', 0.3);
+  txt(ctx, `three locks · every clue hidden in plain sight · keepsakes ${keepsakesFound()}/3 ★`,
+    rect.x + rect.w / 2, rect.y + 66, 16, PAL.ivoryDim, 'center', SANS, 'normal');
+  journalEntries().forEach((entry, i) => {
+    const ey = rect.y + 92 + i * 60;
+    rr(ctx, rect.x + 36, ey, rect.w - 72, 50, 8);
+    ctx.fillStyle = entry.known ? 'rgba(255,233,184,0.13)' : 'rgba(4,20,28,0.55)';
+    ctx.fill();
+    ctx.strokeStyle = entry.known ? PAL.brass : 'rgba(138,100,37,0.45)';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    txt(ctx, entry.known ? '✓' : '🔒', rect.x + 62, ey + 26, 20,
+      entry.known ? PAL.green : PAL.ivoryDim, 'center', SANS);
+    txt(ctx, entry.lock, rect.x + 92, ey + 16, 15,
+      entry.known ? PAL.amberHot : PAL.ivoryDim, 'left', SANS);
+    txt(ctx, entry.text, rect.x + 92, ey + 37, 15.5,
+      entry.known ? PAL.ivory : 'rgba(203,189,156,0.75)', 'left', SANS, 'normal');
+  });
+  txt(ctx, 'J or Esc closes the journal', rect.x + rect.w / 2, rect.y + rect.h - 18,
+    14, PAL.ivoryDim, 'center', SANS, 'normal');
+}
+
 // ---- dispatch ------------------------------------------------------------------
 
 export function panelButtons() {
@@ -243,6 +276,7 @@ export function panelButtons() {
   const rect = PANEL_RECTS[G.panel];
   if (G.panel === 'cabinet') return cabinetButtons(rect);
   if (G.panel === 'dial') return dialButtons(rect);
+  if (G.panel === 'journal') return journalButtons(rect);
   return keypadButtons(rect);
 }
 
@@ -255,6 +289,7 @@ export function drawPanel(ctx, t) {
   }
   if (G.panel === 'cabinet') drawCabinetPanel(ctx, rect);
   else if (G.panel === 'dial') drawDialPanel(ctx, rect, t);
+  else if (G.panel === 'journal') drawJournalPanel(ctx, rect);
   else drawKeypadPanel(ctx, rect);
   ctx.restore();
 }

@@ -4,6 +4,7 @@
 // Also home to the shared drawing helpers panels.js and hud.js reuse.
 
 import { G, LAYOUT, GRID, CUTOUTS, signal, locksSolved, TARGET_FREQ } from './state.js';
+import { drawProps, drawLockPlate } from './props.js';
 
 export const PAL = {
   tealDeep: '#06222e',
@@ -766,7 +767,9 @@ function drawDoor(ctx, t) {
     ctx.strokeStyle = 'rgba(201,151,63,0.6)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
+    txt(ctx, String(i + 1), bx + 9, by + 10, 12, PAL.ivory, 'center', MONO);
   }
+  txt(ctx, 'KEYPAD', kx + k.w / 2, k.y + k.h - 8, 11, PAL.amberHot, 'center', SANS);
   ctx.restore();
   // EXIT lamp above the door
   const lampOn = G.doorOpen;
@@ -829,6 +832,15 @@ export function drawRoom(ctx, t) {
   drawConsole(ctx, t);
   drawGrid(ctx);
   drawDoor(ctx, t);
+  // lived-in props: clock, tape archive, clue board, fuse box, microphone,
+  // headphones, string lights — each one clickable, three hiding keepsakes
+  drawProps(ctx, t, 0.2 + locksSolved() * 0.27);
+  // brass plates naming the three locks, legible even at thumbnail size
+  drawLockPlate(ctx, LAYOUT.cabinet.x + LAYOUT.cabinet.w / 2, 574, 'LOCK 1 · CABINET', G.cabinetOpen);
+  drawLockPlate(ctx, LAYOUT.console.x + LAYOUT.console.w / 2, 574, 'LOCK 2 · TUNING DIAL', G.tuned);
+  if (!G.doorOpen) {
+    drawLockPlate(ctx, LAYOUT.door.x + LAYOUT.door.w / 2 - 30, 574, 'LOCK 3 · EXIT KEYPAD', false);
+  }
 
   // the room warms up as locks fall: amber light pooling from the console
   const warmth = 0.1 + locksSolved() * 0.13;

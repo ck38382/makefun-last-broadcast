@@ -1,6 +1,8 @@
 // state.js — The Last Broadcast: all progression state, puzzle data and rules.
-// One radio room, three locks in a chain: cabinet combination -> tuning dial -> door keypad.
-// This module owns the truth; room/panels/hud only draw it, input only pokes it.
+// One radio room, three locks in a chain: cabinet combination -> tuning dial
+// -> door keypad, plus three collectible keepsakes and a clue journal that
+// records every deduction. This module owns the truth; room/props/panels/hud
+// only draw it, input only pokes it.
 
 export const W = 1280;
 export const H = 720;
@@ -103,6 +105,7 @@ export const G = {
   finished: false,
   winAt: Infinity,
 
+  keepsakes: { vinyl: false, log: false, fuse: false }, // optional collectibles
   selected: null, // inventory item id
   hintsUsed: 0,
   wrongAttempts: 0, // rejected codes, small score penalty
@@ -134,6 +137,7 @@ export function resetGame() {
   G.tuned = false;
   G.cardTaken = false;
   G.cardUsed = false;
+  G.keepsakes = { vinyl: false, log: false, fuse: false };
   G.keyEntry = '';
   G.keyState = 'idle';
   G.doorOpen = false;
@@ -178,10 +182,68 @@ export function objective() {
   }
 }
 
+export const KEEPSAKES = {
+  vinyl: {
+    label: 'Sunset Vinyl',
+    found: 'Taken: the Sunset Vinyl, the last record the Night Service ever played. (+150)',
+    examine: 'The Sunset Vinyl: one side only, etched "play me at 96.4". A keepsake.',
+  },
+  log: {
+    label: 'Station Log',
+    found: 'Taken: the Station Log. Press J any time to reread your clue journal. (+150)',
+    examine: 'The Station Log holds your clue journal — press J to open it.',
+  },
+  fuse: {
+    label: 'Copper Fuse',
+    found: 'Taken: a spare copper fuse from the fuse box, still warm. (+150)',
+    examine: 'A copper fuse, stamped 19:43. The station died the minute it blew.',
+  },
+};
+
+export function keepsakesFound() {
+  return Object.values(G.keepsakes).filter(Boolean).length;
+}
+
+export function collectKeepsake(id) {
+  if (G.keepsakes[id]) return false;
+  G.keepsakes[id] = true;
+  progress();
+  emit('chime');
+  say(KEEPSAKES[id].found, 'good');
+  return true;
+}
+
+// The clue journal (J key / Station Log): every deduction the player has
+// earned so far, in lock order, with the not-yet-known ones still sealed.
+export function journalEntries() {
+  return [
+    { lock: 'LOCK 1 · RECORD CABINET', known: true,
+      text: 'Posters: 3 stars, 7 moons, 4 suns. Engraving order Moon → Sun → Star.' },
+    { lock: 'LOCK 1 · COMBINATION', known: G.cabinetOpen,
+      text: G.cabinetOpen ? 'Wheels set to 7 · 4 · 3 — cabinet open, brass knob inside.'
+        : 'Set the three wheels in the engraved order.' },
+    { lock: 'LOCK 2 · TUNING DIAL', known: G.knobInstalled,
+      text: G.knobInstalled ? 'Brass knob fitted. The plaque names the frequency: 96.4.'
+        : 'The console is missing its tuning knob.' },
+    { lock: 'LOCK 2 · ON AIR', known: G.tuned,
+      text: G.tuned ? '96.4 MHz locked. The console released a punched decoder card.'
+        : 'Tune to the Night Service frequency to bring the signal back.' },
+    { lock: 'LOCK 3 · SIGNAL GRID', known: G.cardUsed,
+      text: G.cardUsed ? 'Decoder card on the grid: cutouts read 8 → 2 → 6 → 5.'
+        : 'The punched card matches the number grid beside the door.' },
+    { lock: 'LOCK 3 · EXIT KEYPAD', known: G.doorOpen,
+      text: G.doorOpen ? 'Code accepted. The door opened onto a sea of clouds.'
+        : 'Four digits, in cutout-arrow order, open the exit.' },
+  ];
+}
+
 export function items() {
   const list = [];
   if (G.knobTaken && !G.knobInstalled) list.push({ id: 'knob', label: 'Brass Knob' });
   if (G.cardTaken) list.push({ id: 'card', label: 'Decoder Card' });
+  for (const id of ['vinyl', 'log', 'fuse']) {
+    if (G.keepsakes[id]) list.push({ id, label: KEEPSAKES[id].label });
+  }
   return list;
 }
 
@@ -208,14 +270,23 @@ export function hintUrgent() {
 }
 
 export function score() {
-  return Math.max(100, 1200 - Math.floor(G.elapsed) * 2 - G.hintsUsed * 80 - G.wrongAttempts * 25);
+  return Math.max(100, 1200 - Math.floor(G.elapsed) * 2 - G.hintsUsed * 80
+    - G.wrongAttempts * 25 + keepsakesFound() * 150);
+}
+
+// Three endings by how complete the escape was: bare escape, keepsake
+// collector, or the full Night Service restoration.
+export function endingTitle() {
+  if (keepsakesFound() === 3 && G.hintsUsed === 0) return 'The Full Restoration';
+  if (keepsakesFound() >= 2) return 'Keeper of the Last Broadcast';
+  return 'Out Over the Clouds';
 }
 
 export function rank() {
   const s = score();
-  if (s >= 1000) return 'Chief Engineer of the Night Service';
-  if (s >= 750) return 'Senior Signal Keeper';
-  if (s >= 450) return 'Night Operator';
+  if (s >= 1200) return 'Chief Engineer of the Night Service';
+  if (s >= 900) return 'Senior Signal Keeper';
+  if (s >= 550) return 'Night Operator';
   return 'Static Survivor';
 }
 

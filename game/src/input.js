@@ -5,7 +5,9 @@
 import {
   G, LAYOUT, say, emit, resetGame, useHint, tryCabinetCode, takeKnob,
   installKnob, setFreq, useCardOnGrid, pressDigit, backspaceKey, clearKey,
+  collectKeepsake, KEEPSAKES,
 } from './state.js';
+import { PROP_RECTS } from './props.js';
 import { panelButtons, PANEL_RECTS, DIAL_PANEL } from './panels.js';
 import { hudButtons, slotRects, startButton, winButton } from './hud.js';
 import { unlockAudio } from './audio.js';
@@ -16,6 +18,11 @@ const inRect = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y +
 // clickable thing is the drawn thing.
 function hotspots() {
   const list = [
+    { id: 'tapeArchive', rect: PROP_RECTS.tapeArchive },
+    { id: 'clueBoard', rect: PROP_RECTS.clueBoard },
+    { id: 'fuseBox', rect: PROP_RECTS.fuseBox },
+    { id: 'microphone', rect: PROP_RECTS.microphone },
+    { id: 'wallClock', rect: PROP_RECTS.wallClock },
     { id: 'door', rect: LAYOUT.door },
     { id: 'keypad', rect: LAYOUT.keypadOnDoor },
     { id: 'grid', rect: { x: LAYOUT.grid.x - 6, y: LAYOUT.grid.y - 34, w: LAYOUT.grid.w + 12, h: LAYOUT.grid.h + 46 } },
@@ -133,6 +140,36 @@ function clickRoom(id) {
           : 'Reinforced, and keypad-locked. Four digits stand between you and the sky.');
       }
       break;
+    case 'tapeArchive':
+      if (collectKeepsake('vinyl')) break;
+      say(G.tuned
+        ? 'Reels turning again. A century of Night Service broadcasts, safe.'
+        : 'Reel-to-reel tapes, labelled by sunset. One shelf holds a vinyl record.');
+      emit('click');
+      break;
+    case 'clueBoard':
+      if (collectKeepsake('log')) break;
+      G.panel = 'journal';
+      emit('panel');
+      say('Your clue journal: every deduction, lock by lock.');
+      break;
+    case 'fuseBox':
+      if (collectKeepsake('fuse')) break;
+      say(G.tuned
+        ? 'Three fuses glowing amber. Power hums through the studio again.'
+        : 'A fuse box. One spare copper fuse glints behind the glass.');
+      emit('click');
+      break;
+    case 'microphone':
+      say(G.tuned
+        ? 'The microphone tally lamp burns red. You are live, Night Service.'
+        : 'A broadcast microphone, dead air. It wants a signal behind it.');
+      emit('click');
+      break;
+    case 'wallClock':
+      say('The studio clock froze at 19:43 — the minute the signal died. 7, 4, 3…');
+      emit('click');
+      break;
     case 'onair':
       say(G.tuned ? 'ON AIR — the Night Service lives again.' : 'The ON AIR sign blinks weakly. No signal, no sign.');
       emit('click');
@@ -157,12 +194,13 @@ export function attachInput(canvas) {
 
   let draggingDial = false;
   const dialFromPointer = (x, y) => {
-    let a = Math.atan2(y - DIAL_PANEL.cy, x - DIAL_PANEL.cx);
-    // unwrap into the dial's 270-degree sweep starting at lower-left
-    const start = Math.PI * 0.75;
-    while (a < start - Math.PI) a += Math.PI * 2;
-    while (a >= start + Math.PI) a -= Math.PI * 2;
-    const frac = Math.min(1, Math.max(0, (a - start) / (Math.PI * 1.5)));
+    const a = Math.atan2(y - DIAL_PANEL.cy, x - DIAL_PANEL.cx);
+    // position within the dial's 270-degree sweep starting at lower-left;
+    // the 90-degree dead zone at the bottom clamps to its nearer end
+    const rel = (a - Math.PI * 0.75 + Math.PI * 2) % (Math.PI * 2);
+    let frac;
+    if (rel <= Math.PI * 1.5) frac = rel / (Math.PI * 1.5);
+    else frac = rel < Math.PI * 1.75 ? 1 : 0;
     setFreq(88 + frac * 20);
   };
 
@@ -226,6 +264,17 @@ export function attachInput(canvas) {
 
     const slot = slotRects().find((s) => s.item && inRect(x, y, s));
     if (slot) {
+      if (slot.item.id === 'log') {
+        G.panel = 'journal';
+        emit('panel');
+        say('Your clue journal: every deduction, lock by lock.');
+        return;
+      }
+      if (KEEPSAKES[slot.item.id]) {
+        emit('select');
+        say(KEEPSAKES[slot.item.id].examine);
+        return;
+      }
       G.selected = G.selected === slot.item.id ? null : slot.item.id;
       emit('select');
       say(G.selected
@@ -253,6 +302,10 @@ export function attachInput(canvas) {
     if (key === 'Escape') {
       if (G.panel) { G.panel = null; emit('click'); }
       else if (G.selected) { G.selected = null; emit('click'); }
+    } else if (key === 'j' || key === 'J') {
+      G.panel = G.panel === 'journal' ? null : 'journal';
+      emit('panel');
+      if (G.panel) say('Your clue journal: every deduction, lock by lock.');
     } else if (key === 'h' || key === 'H' || key === '?') {
       useHint();
     } else if (key === 'r' || key === 'R') {

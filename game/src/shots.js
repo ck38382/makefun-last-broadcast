@@ -1,12 +1,14 @@
 // shots.js — deterministic screenshot staging for The Last Broadcast.
-// ?shot=cover|dial|escape puts the real game into a real mid-escape state
-// (no mockups: same state, same renderer, clock pinned) so the three
-// screenshots in shots.json show exactly what a player sees.
+// ?shot=cover|cabinet|dial|escape puts the real game into a real mid-escape
+// state (no mockups: same state, same renderer, clock pinned) so the four
+// screenshots in shots.json show exactly what a player sees: the whole room,
+// then each of the three locks up close.
 
 import { G, resetGame, say } from './state.js';
 
 // Two locks down: cabinet open, knob fitted, signal locked, decoder card in
-// hand. The cover shows the whole room mid-escape, clues legible.
+// hand, all three keepsakes collected. The cover shows the whole room
+// mid-escape with a full inventory, clues and lock plates legible.
 function stageTwoLocksDown() {
   resetGame();
   G.cabinetOpen = true;
@@ -16,6 +18,7 @@ function stageTwoLocksDown() {
   G.freq = 96.4;
   G.tuned = true;
   G.cardTaken = true;
+  G.keepsakes = { vinyl: true, log: true, fuse: true };
   G.selected = 'card';
   G.hintsUsed = 1;
   G.wrongAttempts = 1; // one fumbled combination on the way here
@@ -29,6 +32,14 @@ export function applyShot(name) {
     stageTwoLocksDown();
     G.elapsed = 127;
     say('The Night Service is back on air — a punched decoder card slid from the console.', 'good');
+  } else if (name === 'cabinet') {
+    // lock 1 up close: wheels already turned to the poster-count combination
+    resetGame();
+    G.wheels = [7, 4, 3];
+    G.keepsakes = { vinyl: false, log: true, fuse: false };
+    G.elapsed = 48;
+    G.panel = 'cabinet';
+    say('Seven moons, four suns, three stars — Moon → Sun → Star. Turn the wheels.', 'good');
   } else if (name === 'dial') {
     stageTwoLocksDown();
     G.elapsed = 96;

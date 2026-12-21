@@ -2,7 +2,10 @@
 // hint/restart/mute), the contextual message bar, the inventory strip, and the
 // start / win screens. Publishes button and slot rects for input.js.
 
-import { G, LAYOUT, objective, locksSolved, items, fmtTime, score, rank, hintUrgent } from './state.js';
+import {
+  G, LAYOUT, objective, locksSolved, items, fmtTime, score, rank, hintUrgent,
+  keepsakesFound, endingTitle,
+} from './state.js';
 import { PAL, rr, txt, drawKnob, SANS, MONO } from './room.js';
 
 export function hudButtons() {
@@ -84,6 +87,63 @@ export function slotRects() {
 function drawItemIcon(ctx, id, cx, cy) {
   if (id === 'knob') {
     drawKnob(ctx, cx, cy, 21);
+  } else if (id === 'vinyl') {
+    // black record with an amber sunset label and groove rings
+    ctx.beginPath();
+    ctx.arc(cx, cy, 21, 0, Math.PI * 2);
+    ctx.fillStyle = '#14100c';
+    ctx.fill();
+    ctx.strokeStyle = PAL.brassDark;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(242,231,207,0.35)';
+    ctx.lineWidth = 1;
+    for (const r of [16, 12.5]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.fillStyle = '#e07a4a';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.4, 0, Math.PI * 2);
+    ctx.fillStyle = PAL.ivory;
+    ctx.fill();
+  } else if (id === 'log') {
+    // bound station logbook with a brass clasp
+    rr(ctx, cx - 16, cy - 20, 32, 40, 4);
+    ctx.fillStyle = '#5c3d22';
+    ctx.fill();
+    ctx.strokeStyle = PAL.brass;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = PAL.ivory;
+    ctx.fillRect(cx + 10, cy - 17, 4, 34);
+    txt(ctx, 'LOG', cx - 2, cy - 6, 11, PAL.amberHot, 'center', SANS);
+    txt(ctx, '19:43', cx - 2, cy + 8, 9, PAL.ivoryDim, 'center', MONO);
+    ctx.fillStyle = PAL.brass;
+    ctx.fillRect(cx + 8, cy - 4, 9, 8);
+  } else if (id === 'fuse') {
+    // glass copper fuse with end caps and a glowing filament
+    rr(ctx, cx - 24, cy - 9, 48, 18, 8);
+    ctx.fillStyle = 'rgba(126,180,200,0.4)';
+    ctx.fill();
+    ctx.strokeStyle = PAL.brass;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.strokeStyle = PAL.amberHot;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - 16, cy);
+    ctx.lineTo(cx - 6, cy - 4);
+    ctx.lineTo(cx + 2, cy + 4);
+    ctx.lineTo(cx + 16, cy);
+    ctx.stroke();
+    ctx.fillStyle = PAL.brass;
+    ctx.fillRect(cx - 27, cy - 10, 7, 20);
+    ctx.fillRect(cx + 20, cy - 10, 7, 20);
   } else {
     // punched decoder card
     rr(ctx, cx - 26, cy - 19, 52, 38, 5);
@@ -132,9 +192,12 @@ export function drawInventory(ctx) {
       txt(ctx, '·', slot.x + slot.w / 2, slot.y + slot.h / 2, 22, 'rgba(203,189,156,0.35)', 'center', SANS);
     }
   }
-  txt(ctx, 'H hint · R restart · M mute · Esc close panel', 1256, inv.y + 30, 14, PAL.ivoryDim, 'right', SANS, 'normal');
+  const found = keepsakesFound();
+  txt(ctx, `KEEPSAKES ${'★'.repeat(found)}${'☆'.repeat(3 - found)} ${found}/3 · J clue journal`,
+    1256, inv.y + 24, 16, found === 3 ? PAL.green : PAL.amberHot, 'right', SANS);
+  txt(ctx, 'H hint · R restart · M mute · Esc close panel', 1256, inv.y + 48, 14, PAL.ivoryDim, 'right', SANS, 'normal');
   txt(ctx, G.hintsUsed > 0 ? `hints used: ${G.hintsUsed} (score penalty)` : 'no hints used yet',
-    1256, inv.y + 56, 13, PAL.ivoryDim, 'right', SANS, 'normal');
+    1256, inv.y + 68, 13, PAL.ivoryDim, 'right', SANS, 'normal');
 }
 
 // ---- start / win screens (room stays visible, dimmed, behind them) ----------
@@ -189,7 +252,7 @@ export function drawStart(ctx) {
     '•  Click the room to investigate. Clues hide in plain sight.',
     '•  Three locks: a combination, a tuning dial, a door code.',
     '•  Select an inventory item, then click where it belongs.',
-    '•  H for a hint (costs score) · R restart · M mute · Esc close.',
+    '•  Find 3 keepsakes ★ · J opens the clue journal · H hint.',
   ];
   lines.forEach((line, i) => {
     txt(ctx, line, rect.x + 78, rect.y + 252 + i * 34, 18, PAL.ivory, 'left', SANS, 'normal');
@@ -206,8 +269,8 @@ export function drawWin(ctx) {
   txt(ctx, 'stepping out over a sea of clouds at sunset.', 640, rect.y + 124, 18, PAL.ivory, 'center', SANS, 'normal');
   const rows = [
     ['Escape time', fmtTime(G.elapsed)],
+    ['Keepsakes found', `${keepsakesFound()} / 3 ★`],
     ['Hints used', String(G.hintsUsed)],
-    ['Wrong codes', String(G.wrongAttempts)],
     ['Score', String(score())],
   ];
   rows.forEach(([label, value], i) => {
@@ -215,6 +278,7 @@ export function drawWin(ctx) {
     txt(ctx, label, rect.x + 110, y, 20, PAL.ivoryDim, 'left', SANS, 'normal');
     txt(ctx, value, rect.x + rect.w - 110, y, 24, PAL.amberHot, 'right', MONO);
   });
-  txt(ctx, `Rank: ${rank()}`, 640, rect.y + 306, 21, PAL.amberHot, 'center');
+  txt(ctx, `Ending: ${endingTitle()}`, 640, rect.y + 292, 21, PAL.amberHot, 'center');
+  txt(ctx, `Rank: ${rank()}`, 640, rect.y + 320, 18, PAL.ivory, 'center', SANS, 'normal');
   bigButton(ctx, winButton(), '↻  PLAY AGAIN');
 }
