@@ -1,0 +1,326 @@
+// state.js — The Last Broadcast: all progression state, puzzle data and rules.
+// One radio room, three locks in a chain: cabinet combination -> tuning dial -> door keypad.
+// This module owns the truth; room/panels/hud only draw it, input only pokes it.
+
+export const W = 1280;
+export const H = 720;
+
+// Fixed room geometry (canvas pixels). Every hotspot and drawing shares these rects,
+// so what the player sees is exactly what the player can click.
+export const LAYOUT = {
+  hud: { x: 0, y: 0, w: W, h: 64 },
+  posters: [
+    { x: 36, y: 88, w: 96, h: 128, motif: 'star', count: 3, label: 'STARS' },
+    { x: 140, y: 88, w: 96, h: 128, motif: 'moon', count: 7, label: 'MOONS' },
+    { x: 244, y: 88, w: 96, h: 128, motif: 'sun', count: 4, label: 'SUNS' },
+  ],
+  cabinet: { x: 44, y: 236, w: 272, h: 336 },
+  window: { x: 350, y: 84, w: 500, h: 288 },
+  onAir: { x: 545, y: 98, w: 190, h: 44 },
+  console: { x: 372, y: 392, w: 456, h: 180 },
+  screen: { x: 396, y: 408, w: 248, h: 76 },
+  dial: { cx: 736, cy: 462, r: 58 },
+  plaque: { x: 392, y: 524, w: 416, h: 40 },
+  grid: { x: 848, y: 140, w: 112, h: 180 },
+  door: { x: 972, y: 92, w: 276, h: 480 },
+  keypadOnDoor: { x: 1140, y: 316, w: 88, h: 128 },
+  messageBar: { x: 0, y: 600, w: W, h: 32 },
+  inventory: { x: 0, y: 632, w: W, h: 88 },
+};
+
+// The decorative number grid beside the door, and where the decoder card's
+// four cutouts land on it (in reading order of the card's numbered arrows).
+export const GRID = [
+  [4, 8, 3, 9],
+  [7, 1, 0, 2],
+  [6, 5, 4, 3],
+  [9, 3, 5, 7],
+];
+export const CUTOUTS = [
+  { c: 1, r: 0 }, // 8
+  { c: 3, r: 1 }, // 2
+  { c: 0, r: 2 }, // 6
+  { c: 2, r: 3 }, // 5
+];
+
+export const CABINET_CODE = '743'; // moons, suns, stars — the engraved order
+export const TARGET_FREQ = 96.4; // the Night Service, per the station plaque
+export const DOOR_CODE = CUTOUTS.map(({ c, r }) => GRID[r][c]).join(''); // 8265
+export const FREQ_MIN = 88.0;
+export const FREQ_MAX = 108.0;
+
+const HINTS = [
+  [ // cabinet
+    'The three posters each repeat one motif. Count them.',
+    'The engraving on the cabinet gives the order: Moon, then Sun, then Star.',
+    'Seven moons, four suns, three stars — set the wheels to 7 · 4 · 3.',
+  ],
+  [ // knob
+    'Something inside the cabinet belongs on the console.',
+    'Select the brass knob in your inventory, then click the console dial.',
+    'Knob selected + click the console = knob installed.',
+  ],
+  [ // tuning
+    "The station's own advertising names its frequency.",
+    'The plaque reads 96.4 — home of the Night Service.',
+    'Drag the dial, or tap ← →, until it sits on exactly 96.4 MHz.',
+  ],
+  [ // decoder card
+    'The punched card matches something mounted beside the door.',
+    'Select the decoder card, then click the number grid by the door.',
+    'Lay the card on the grid: its cutouts reveal four digits, in arrow order.',
+  ],
+  [ // keypad
+    "Read the digits through the card's cutouts, in order.",
+    'Follow the numbered arrows on the card, first cutout to last.',
+    'The door code is 8 · 2 · 6 · 5.',
+  ],
+  ['You are out. Restart and beat your time.'],
+];
+
+export const G = {
+  screen: 'start', // 'start' | 'play' | 'win'
+  panel: null, // null | 'cabinet' | 'dial' | 'keypad'
+  t: 0, // seconds since load, drives animation
+  elapsed: 0, // seconds on the clock for this run
+  frozen: false, // screenshot staging pins the clock
+  muted: false,
+  hover: null, // hotspot id under the pointer
+  events: [], // sound cues queued for audio.js
+
+  wheels: [0, 0, 0],
+  cabinetOpen: false,
+  knobTaken: false,
+  knobInstalled: false,
+  freq: 91.7,
+  tuned: false,
+  cardTaken: false,
+  cardUsed: false,
+  keyEntry: '',
+  keyState: 'idle', // 'idle' | 'ok' | 'bad'
+  doorOpen: false,
+  doorT: 0, // 0 shut .. 1 fully open, animated by main.js
+  finished: false,
+  winAt: Infinity,
+
+  selected: null, // inventory item id
+  hintsUsed: 0,
+  wrongAttempts: 0, // rejected codes, small score penalty
+  hintIdx: [0, 0, 0, 0, 0, 0],
+  message: '',
+  messageTone: 'info', // 'info' | 'good' | 'bad'
+  shakeUntil: -1,
+  lastProgressAt: 0,
+};
+
+export function emit(name) {
+  G.events.push(name);
+}
+
+export function say(text, tone = 'info') {
+  G.message = text;
+  G.messageTone = tone;
+}
+
+export function resetGame() {
+  G.screen = 'play';
+  G.panel = null;
+  G.elapsed = 0;
+  G.wheels = [0, 0, 0];
+  G.cabinetOpen = false;
+  G.knobTaken = false;
+  G.knobInstalled = false;
+  G.freq = 91.7;
+  G.tuned = false;
+  G.cardTaken = false;
+  G.cardUsed = false;
+  G.keyEntry = '';
+  G.keyState = 'idle';
+  G.doorOpen = false;
+  G.doorT = 0;
+  G.finished = false;
+  G.winAt = Infinity;
+  G.selected = null;
+  G.hintsUsed = 0;
+  G.wrongAttempts = 0;
+  G.hintIdx = [0, 0, 0, 0, 0, 0];
+  G.shakeUntil = -1;
+  G.lastProgressAt = G.t;
+  say('The last broadcast ended at sunset. The door will not open until the signal returns.');
+}
+
+// Which link of the chain the player is on: 0 cabinet, 1 knob, 2 tuning,
+// 3 decoder card, 4 keypad, 5 escaped.
+export function stage() {
+  if (G.doorOpen) return 5;
+  if (G.cardUsed) return 4;
+  if (G.tuned) return 3;
+  if (G.knobInstalled) return 2;
+  if (G.cabinetOpen) return 1;
+  return 0;
+}
+
+export function locksSolved() {
+  return (G.cabinetOpen ? 1 : 0) + (G.tuned ? 1 : 0) + (G.doorOpen ? 1 : 0);
+}
+
+export function objective() {
+  switch (stage()) {
+    case 0: return 'Objective: open the record cabinet — the posters know the combination.';
+    case 1:
+      return G.knobTaken
+        ? 'Objective: fit the brass knob onto the console dial.'
+        : 'Objective: take the brass tuning knob from the cabinet.';
+    case 2: return 'Objective: tune the console to the Night Service frequency.';
+    case 3: return 'Objective: lay the decoder card over the number grid by the door.';
+    case 4: return 'Objective: enter the revealed code on the door keypad.';
+    default: return 'Objective complete: the broadcast is restored. Step into the clouds.';
+  }
+}
+
+export function items() {
+  const list = [];
+  if (G.knobTaken && !G.knobInstalled) list.push({ id: 'knob', label: 'Brass Knob' });
+  if (G.cardTaken) list.push({ id: 'card', label: 'Decoder Card' });
+  return list;
+}
+
+// How close the dial is to the Night Service: 0 lost in static, 1 locked on.
+export function signal() {
+  if (!G.knobInstalled) return 0;
+  return Math.max(0, 1 - Math.abs(G.freq - TARGET_FREQ) / 6);
+}
+
+export function useHint() {
+  const s = stage();
+  const lines = HINTS[s];
+  const idx = Math.min(G.hintIdx[s], lines.length - 1);
+  if (G.hintIdx[s] < lines.length) {
+    G.hintIdx[s] += 1;
+    G.hintsUsed += 1; // only fresh hints cost score; repeats are free
+  }
+  say(`Hint: ${lines[idx]}`);
+  emit('select');
+}
+
+export function hintUrgent() {
+  return G.screen === 'play' && !G.finished && G.t - G.lastProgressAt > 40;
+}
+
+export function score() {
+  return Math.max(100, 1200 - Math.floor(G.elapsed) * 2 - G.hintsUsed * 80 - G.wrongAttempts * 25);
+}
+
+export function rank() {
+  const s = score();
+  if (s >= 1000) return 'Chief Engineer of the Night Service';
+  if (s >= 750) return 'Senior Signal Keeper';
+  if (s >= 450) return 'Night Operator';
+  return 'Static Survivor';
+}
+
+export function fmtTime(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function progress() {
+  G.lastProgressAt = G.t;
+}
+
+// ---- the three locks -------------------------------------------------------
+
+export function tryCabinetCode() {
+  if (G.wheels.join('') === CABINET_CODE) {
+    G.cabinetOpen = true;
+    G.panel = null;
+    progress();
+    emit('unlock');
+    say('The cabinet clicks open. Among the records: a brass tuning knob.', 'good');
+  } else {
+    G.wrongAttempts += 1;
+    G.shakeUntil = G.t + 0.45;
+    emit('buzz');
+    say('The wheels grind and refuse. Wrong combination.', 'bad');
+  }
+}
+
+export function takeKnob() {
+  G.knobTaken = true;
+  G.selected = 'knob';
+  progress();
+  emit('select');
+  say('Taken: brass tuning knob. It is already selected — click the console dial.', 'good');
+}
+
+export function installKnob() {
+  G.knobInstalled = true;
+  G.selected = null;
+  progress();
+  emit('unlock');
+  say('The knob seats onto the spindle with a brass clunk. Now tune the dial.', 'good');
+}
+
+export function setFreq(f) {
+  const next = Math.round(Math.min(FREQ_MAX, Math.max(FREQ_MIN, f)) * 10) / 10;
+  if (next === G.freq) return;
+  G.freq = next;
+  emit('tick');
+  if (!G.tuned && G.knobInstalled && next === TARGET_FREQ) {
+    G.tuned = true;
+    G.cardTaken = true;
+    G.selected = 'card';
+    progress();
+    emit('static');
+    emit('chime');
+    say('96.4 MHz — the Night Service sings. The console releases a punched decoder card.', 'good');
+  }
+}
+
+export function useCardOnGrid() {
+  G.cardUsed = true;
+  G.selected = null;
+  progress();
+  emit('chime');
+  say('The card settles over the grid. Four cutouts, four digits — in arrow order.', 'good');
+}
+
+export function pressDigit(d) {
+  if (G.doorOpen) return;
+  if (G.keyEntry.length >= 4) G.keyEntry = '';
+  G.keyState = 'idle';
+  G.keyEntry += d;
+  emit('click');
+  if (G.keyEntry.length < 4) return;
+  if (G.keyEntry === DOOR_CODE) {
+    G.keyState = 'ok';
+    G.doorOpen = true;
+    G.finished = true;
+    G.winAt = G.t + 2.0;
+    G.panel = null;
+    progress();
+    emit('door');
+    emit('chime');
+    say('SIGNAL RESTORED — the door slides open onto a sea of clouds. You escaped!', 'good');
+  } else {
+    G.keyState = 'bad';
+    G.wrongAttempts += 1;
+    G.shakeUntil = G.t + 0.45;
+    emit('buzz');
+    say('The keypad flashes red and rejects the code.', 'bad');
+  }
+}
+
+export function backspaceKey() {
+  if (G.doorOpen) return;
+  G.keyEntry = G.keyEntry.slice(0, -1);
+  G.keyState = 'idle';
+  emit('click');
+}
+
+export function clearKey() {
+  if (G.doorOpen) return;
+  G.keyEntry = '';
+  G.keyState = 'idle';
+  emit('click');
+}

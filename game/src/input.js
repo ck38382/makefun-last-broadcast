@@ -1,0 +1,274 @@
+// input.js — pointer and keyboard for The Last Broadcast. Translates clicks on
+// the room, panels, HUD and inventory into state.js actions; owns hover and
+// the dial drag. Drawing modules publish the rects, this module hit-tests them.
+
+import {
+  G, LAYOUT, say, emit, resetGame, useHint, tryCabinetCode, takeKnob,
+  installKnob, setFreq, useCardOnGrid, pressDigit, backspaceKey, clearKey,
+} from './state.js';
+import { panelButtons, PANEL_RECTS, DIAL_PANEL } from './panels.js';
+import { hudButtons, slotRects, startButton, winButton } from './hud.js';
+import { unlockAudio } from './audio.js';
+
+const inRect = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+
+// Room hotspots in click priority order. Rects come from LAYOUT so the
+// clickable thing is the drawn thing.
+function hotspots() {
+  const list = [
+    { id: 'door', rect: LAYOUT.door },
+    { id: 'keypad', rect: LAYOUT.keypadOnDoor },
+    { id: 'grid', rect: { x: LAYOUT.grid.x - 6, y: LAYOUT.grid.y - 34, w: LAYOUT.grid.w + 12, h: LAYOUT.grid.h + 46 } },
+    { id: 'console', rect: LAYOUT.console },
+    { id: 'cabinet', rect: LAYOUT.cabinet },
+    { id: 'onair', rect: LAYOUT.onAir },
+    { id: 'window', rect: LAYOUT.window },
+  ];
+  LAYOUT.posters.forEach((p, i) => list.push({ id: `poster${i}`, rect: p }));
+  return list;
+}
+
+export function hoverRect() {
+  if (G.screen !== 'play' || G.panel) return null;
+  const spot = hotspots().find((s) => s.id === G.hover);
+  return spot ? spot.rect : null;
+}
+
+function clickHud(id) {
+  if (id === 'hint') useHint();
+  else if (id === 'restart') { resetGame(); emit('select'); }
+  else if (id === 'mute') {
+    G.muted = !G.muted;
+    say(G.muted ? 'Sound off. The static keeps its secrets.' : 'Sound on.');
+    if (!G.muted) emit('select');
+  }
+}
+
+function clickPanelButton(id) {
+  if (id === 'close') { G.panel = null; emit('click'); return; }
+  if (id.startsWith('wheel+')) {
+    const i = Number(id.slice(6));
+    G.wheels[i] = (G.wheels[i] + 1) % 10;
+    emit('tick');
+  } else if (id.startsWith('wheel-')) {
+    const i = Number(id.slice(6));
+    G.wheels[i] = (G.wheels[i] + 9) % 10;
+    emit('tick');
+  } else if (/^wheel\d$/.test(id)) {
+    const i = Number(id.slice(5));
+    G.wheels[i] = (G.wheels[i] + 1) % 10;
+    emit('tick');
+  } else if (id === 'openCabinet') {
+    tryCabinetCode();
+  } else if (id.startsWith('freq')) {
+    setFreq(G.freq + Number(id.slice(4)));
+  } else if (id.startsWith('key')) {
+    const label = id.slice(3);
+    if (label === 'C') clearKey();
+    else if (label === '⌫') backspaceKey();
+    else pressDigit(label);
+  }
+}
+
+function clickRoom(id) {
+  if (id.startsWith('poster')) {
+    const p = LAYOUT.posters[Number(id.slice(6))];
+    say(`A framed poster: ${p.count} ${p.label.toLowerCase()} in amber ink. Someone counted carefully.`);
+    emit('click');
+    return;
+  }
+  switch (id) {
+    case 'cabinet':
+      if (!G.cabinetOpen) {
+        G.panel = 'cabinet';
+        emit('panel');
+        say('A combination lock. The engraving above it reads Moon → Sun → Star.');
+      } else if (!G.knobTaken) {
+        takeKnob();
+      } else {
+        say('Rows of Night Service recordings. The knob was the only loose thing here.');
+        emit('click');
+      }
+      break;
+    case 'console':
+      if (G.selected === 'knob' && !G.knobInstalled) {
+        installKnob();
+      } else if (G.knobInstalled) {
+        G.panel = 'dial';
+        emit('panel');
+        say(G.tuned
+          ? 'The Night Service, loud and clear at 96.4.'
+          : 'The dial turns freely now. The plaque names the frequency.');
+      } else if (G.knobTaken) {
+        say('The bare spindle waits. Select the brass knob, then click here.');
+        emit('click');
+      } else {
+        say('A beautiful console with its tuning knob missing. The spindle is bare.');
+        emit('click');
+      }
+      break;
+    case 'grid':
+      if (G.selected === 'card' && !G.cardUsed) {
+        useCardOnGrid();
+      } else if (G.cardUsed) {
+        say('Through the cutouts: 8, then 2, then 6, then 5.');
+        emit('click');
+      } else if (G.cardTaken) {
+        say('A grid of numbers. Select the decoder card, then click the grid.');
+        emit('click');
+      } else {
+        say('A decorative number grid beside the door. It must pair with something.');
+        emit('click');
+      }
+      break;
+    case 'door':
+    case 'keypad':
+      if (G.doorOpen) {
+        say('Open sky and cloud. Freedom smells like ozone and sunset.');
+      } else {
+        G.panel = 'keypad';
+        emit('panel');
+        say(G.cardUsed
+          ? 'The keypad waits. Four digits, in cutout order.'
+          : 'Reinforced, and keypad-locked. Four digits stand between you and the sky.');
+      }
+      break;
+    case 'onair':
+      say(G.tuned ? 'ON AIR — the Night Service lives again.' : 'The ON AIR sign blinks weakly. No signal, no sign.');
+      emit('click');
+      break;
+    case 'window':
+      say('A sea of clouds at sunset, the antenna mast beyond. Beautiful — and no way down.');
+      emit('click');
+      break;
+    default:
+      break;
+  }
+}
+
+export function attachInput(canvas) {
+  const toGame = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) / r.width) * 1280,
+      y: ((e.clientY - r.top) / r.height) * 720,
+    };
+  };
+
+  let draggingDial = false;
+  const dialFromPointer = (x, y) => {
+    let a = Math.atan2(y - DIAL_PANEL.cy, x - DIAL_PANEL.cx);
+    // unwrap into the dial's 270-degree sweep starting at lower-left
+    const start = Math.PI * 0.75;
+    while (a < start - Math.PI) a += Math.PI * 2;
+    while (a >= start + Math.PI) a -= Math.PI * 2;
+    const frac = Math.min(1, Math.max(0, (a - start) / (Math.PI * 1.5)));
+    setFreq(88 + frac * 20);
+  };
+
+  canvas.addEventListener('pointermove', (e) => {
+    const { x, y } = toGame(e);
+    if (draggingDial) {
+      dialFromPointer(x, y);
+      return;
+    }
+    let hover = null;
+    if (G.screen === 'start') {
+      if (inRect(x, y, startButton())) hover = 'start';
+    } else if (G.screen === 'win') {
+      if (inRect(x, y, winButton())) hover = 'again';
+    } else if (G.panel) {
+      const b = panelButtons().find((btn) => inRect(x, y, btn));
+      hover = b ? b.id : null;
+    } else {
+      const hb = hudButtons().find((b) => inRect(x, y, b));
+      const slot = slotRects().find((s) => s.item && inRect(x, y, s));
+      const spot = hotspots().find((s) => inRect(x, y, s.rect));
+      hover = hb ? hb.id : slot ? slot.id : spot ? spot.id : null;
+    }
+    G.hover = hover;
+    canvas.style.cursor = hover ? 'pointer' : 'default';
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    unlockAudio();
+    const { x, y } = toGame(e);
+    if (G.screen === 'start') {
+      if (inRect(x, y, startButton())) { resetGame(); emit('chime'); }
+      return;
+    }
+    if (G.screen === 'win') {
+      if (inRect(x, y, winButton())) { resetGame(); emit('select'); }
+      return;
+    }
+    // HUD buttons work even with a panel open
+    const hb = hudButtons().find((b) => inRect(x, y, b));
+    if (hb) { clickHud(hb.id); return; }
+
+    if (G.panel) {
+      const b = panelButtons().find((btn) => inRect(x, y, btn));
+      if (b) { clickPanelButton(b.id); return; }
+      if (G.panel === 'dial') {
+        const dx = x - DIAL_PANEL.cx;
+        const dy = y - DIAL_PANEL.cy;
+        if (dx * dx + dy * dy < (DIAL_PANEL.r + 26) ** 2) {
+          draggingDial = true;
+          dialFromPointer(x, y);
+          return;
+        }
+      }
+      if (!inRect(x, y, PANEL_RECTS[G.panel])) {
+        G.panel = null; // click outside the panel to step back
+        emit('click');
+      }
+      return;
+    }
+
+    const slot = slotRects().find((s) => s.item && inRect(x, y, s));
+    if (slot) {
+      G.selected = G.selected === slot.item.id ? null : slot.item.id;
+      emit('select');
+      say(G.selected
+        ? `${slot.item.label} selected. Click where it belongs.`
+        : `${slot.item.label} put away.`);
+      return;
+    }
+    const spot = hotspots().find((s) => inRect(x, y, s.rect));
+    if (spot) clickRoom(spot.id);
+  });
+
+  window.addEventListener('pointerup', () => { draggingDial = false; });
+
+  window.addEventListener('keydown', (e) => {
+    unlockAudio();
+    const key = e.key;
+    if (G.screen === 'start') {
+      if (key === 'Enter' || key === ' ') { resetGame(); emit('chime'); }
+      return;
+    }
+    if (G.screen === 'win') {
+      if (key === 'Enter' || key === 'r' || key === 'R') { resetGame(); emit('select'); }
+      return;
+    }
+    if (key === 'Escape') {
+      if (G.panel) { G.panel = null; emit('click'); }
+      else if (G.selected) { G.selected = null; emit('click'); }
+    } else if (key === 'h' || key === 'H' || key === '?') {
+      useHint();
+    } else if (key === 'r' || key === 'R') {
+      resetGame();
+      emit('select');
+    } else if (key === 'm' || key === 'M') {
+      clickHud('mute');
+    } else if (G.panel === 'dial' && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      e.preventDefault();
+      setFreq(G.freq + (key === 'ArrowRight' ? 0.1 : -0.1));
+    } else if (G.panel === 'keypad' && /^[0-9]$/.test(key)) {
+      pressDigit(key);
+    } else if (G.panel === 'keypad' && key === 'Backspace') {
+      backspaceKey();
+    } else if (G.panel === 'cabinet' && key === 'Enter') {
+      tryCabinetCode();
+    }
+  });
+}
