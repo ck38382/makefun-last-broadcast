@@ -4,14 +4,17 @@
 [![rank](https://make.fun/badge/best-escape-room-game-20261221-1600/ck38382/makefun-last-broadcast/rank.svg)](https://make.fun/bounty/best-escape-room-game-20261221-1600/leaderboard)
 [![reward](https://make.fun/badge/best-escape-room-game-20261221-1600/ck38382/makefun-last-broadcast/reward.svg)](https://make.fun/bounty/best-escape-room-game-20261221-1600)
 
+**A cloud-top radio station. One final transmission.**
+
 A one-room escape game set in a retro-futurist radio station above a sea of
 clouds at sunset. The Night Service signed off mid-song, the studio door
 sealed itself, and the signal died. Restore the broadcast — the door only
-opens for a station that is back on air.
+opens for a station that is back on air, and the seal only releases for a
+proper sign-off, sent live.
 
 ## The puzzle chain
 
-Four locks, every clue hidden in plain sight, each lock's answer earned from
+Five locks, every clue hidden in plain sight, each lock's answer earned from
 the room itself — nothing is printed for you:
 
 1. **The record cabinet** is held by a three-wheel combination. Three framed
@@ -28,8 +31,14 @@ the room itself — nothing is printed for you:
    arrow buttons until its corner notch meets the grid's frame mark — only
    flat and true do its four cutouts reveal four digits, numbered arrows
    showing the reading order.
-4. **The exit door** wants that four-digit code on its keypad. Key it in and
-   step out over the clouds.
+4. **The exit door** wants that four-digit code on its keypad. Key it in —
+   and the seal still holds: it is a broadcast interlock.
+5. **The final transmission** releases it. Send the station sign-off live
+   on the five motif keys (Moon, Star, Sun, Wave), in the programme-card
+   order pinned on the clue board. Each correct key lights its slot and a
+   listener answers out of the static; a wrong key drops the carrier and
+   the sequence starts over. Finish the sign-off and the door opens over
+   the clouds.
 
 Wrong codes shake, flash red, buzz, and cost score. A hint button (H) gives
 progressive hints per lock at a score penalty, and starts pulsing if you
@@ -37,7 +46,7 @@ stall. Your escape is timed and ranked, from Static Survivor to Chief
 Engineer of the Night Service. The room itself warms up as each lock falls,
 and the ON AIR sign only truly lights once the signal is back.
 
-Beyond the four locks, the studio is full of things to poke: a wall clock
+Beyond the five locks, the studio is full of things to poke: a wall clock
 frozen at the 19:43 sign-off, a reel-to-reel tape archive, a cork clue
 board, a fuse box, the broadcast microphone and a string of festoon lights.
 Three keepsakes hide among them — the Sunset Vinyl, the Station Log and a
@@ -53,6 +62,7 @@ gets you out over the clouds.
 - **← / →** — fine-tune the dial while its panel is open.
 - **Q / arrow keys** — rotate and nudge the decoder card while aligning it.
 - **0–9 / Backspace** — door keypad while its panel is open.
+- **1–4** — motif keys while the final-transmission panel is open.
 - **H** hint · **J** clue journal · **R** restart · **M** mute ·
   **Esc** close panel / deselect · **Enter** start / play again.
 
@@ -74,9 +84,10 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
 Screenshots are staged deterministically with
-`?shot=cover|dial|decoder|escape` (see `shots.json` and
+`?shot=cover|dial|decoder|transmit` (see `shots.json` and
 `game/src/shots.js`) — real game states, same renderer: the whole room
-mid-escape, then the dial, the decoder alignment and the escape up close.
+mid-escape, then the dial, the decoder alignment and the final
+transmission up close, listeners answering.
 A full run takes about 3–5 minutes; sound is synthesized and optional (M).
 
 ## Source layout
@@ -85,10 +96,10 @@ A full run takes about 3–5 minutes; sound is synthesized and optional (M).
 | --- | --- |
 | `game/index.html` | Page shell: letterboxed 1280×720 canvas |
 | `game/src/main.js` | Entry point, game loop, sound-event draining |
-| `game/src/state.js` | Progression state, puzzle data, the four locks' rules |
-| `game/src/room.js` | Draws the room: window, posters, cabinet, console, grid, door |
+| `game/src/state.js` | Progression state, puzzle data, the five locks' rules |
+| `game/src/room.js` | Draws the room: window, posters, cabinet, console, grid, door, broadcast rings |
 | `game/src/props.js` | Studio props: clock, tape archive, clue board, fuse box, mic, lights |
-| `game/src/panels.js` | Zoom panels: combination wheels, tuning dial, decoder alignment, keypad, journal |
+| `game/src/panels.js` | Zoom panels: combination wheels, tuning dial, decoder alignment, keypad, final transmission, journal |
 | `game/src/hud.js` | HUD, message bar, inventory strip, start/win screens |
 | `game/src/input.js` | Pointer/keyboard, hover, dial dragging |
 | `game/src/audio.js` | Synthesized WebAudio sound effects |

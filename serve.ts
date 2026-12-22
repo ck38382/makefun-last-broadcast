@@ -60,5 +60,5 @@ createServer((request, response) => {
   createReadStream(file).pipe(response);
 }).listen(port, '127.0.0.1', () => {
   console.log(`The Last Broadcast is on http://localhost:${port}`);
-  console.log(`Screenshot staging: http://localhost:${port}/?shot=cover | ?shot=dial | ?shot=decoder | ?shot=escape`);
+  console.log(`Screenshot staging: http://localhost:${port}/?shot=cover | ?shot=dial | ?shot=decoder | ?shot=transmit`);
 });
