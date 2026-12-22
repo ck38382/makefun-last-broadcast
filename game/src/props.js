@@ -109,7 +109,7 @@ export function drawClueBoard(ctx, t) {
   txt(ctx, 'CLUE BOARD', r.x + r.w / 2, r.y - 11, 13, PAL.amberHot, 'center', SANS);
   const notes = [
     ['MOON→SUN→STAR', G.cabinetOpen],
-    ['96.4 = HOME ✓', G.tuned],
+    ['TUNE TO HOME', G.tuned],
     ['CARD→GRID→?', G.cardUsed],
   ];
   notes.forEach(([label, earned], i) => {
@@ -294,7 +294,7 @@ export function drawPinnedNotes(ctx) {
   const notes = [
     { x: 36, y: 70, w: 96, label: 'SIGN-OFF 19:43' },
     { x: 140, y: 70, w: 96, label: 'COUNT POSTERS' },
-    { x: 244, y: 70, w: 96, label: '96.4 = HOME' },
+    { x: 244, y: 70, w: 96, label: 'NIGHT SERVICE' },
   ];
   for (const n of notes) {
     rr(ctx, n.x, n.y, n.w, 14, 3);
@@ -315,7 +315,7 @@ export function drawKeepsakeGlint(ctx, x, y, t) {
   ctx.restore();
 }
 
-// Brass nameplate screwed under a lock, so the three locks read at a glance
+// Brass nameplate screwed under a lock, so the four locks read at a glance
 // even shrunk to thumbnail size: LOCK 1 / LOCK 2 / LOCK 3 plus its state.
 export function drawLockPlate(ctx, x, y, label, solved) {
   const w = label.length * 9.5 + 34;

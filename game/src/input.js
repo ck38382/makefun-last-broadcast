@@ -4,7 +4,7 @@
 
 import {
   G, LAYOUT, say, emit, resetGame, useHint, tryCabinetCode, takeKnob,
-  installKnob, setFreq, useCardOnGrid, pressDigit, backspaceKey, clearKey,
+  installKnob, setFreq, moveCard, pressDigit, backspaceKey, clearKey,
   collectKeepsake, KEEPSAKES,
 } from './state.js';
 import { PROP_RECTS } from './props.js';
@@ -67,6 +67,8 @@ function clickPanelButton(id) {
     emit('tick');
   } else if (id === 'openCabinet') {
     tryCabinetCode();
+  } else if (id.startsWith('card')) {
+    moveCard(id.slice(4).toLowerCase());
   } else if (id.startsWith('freq')) {
     setFreq(G.freq + Number(id.slice(4)));
   } else if (id.startsWith('key')) {
@@ -80,7 +82,7 @@ function clickPanelButton(id) {
 function clickRoom(id) {
   if (id.startsWith('poster')) {
     const p = LAYOUT.posters[Number(id.slice(6))];
-    say(`A framed poster: ${p.count} ${p.label.toLowerCase()} in amber ink. Someone counted carefully.`);
+    say(`A framed poster of ${p.label.toLowerCase()} in amber ink. Count them — someone did.`);
     emit('click');
     return;
   }
@@ -115,11 +117,14 @@ function clickRoom(id) {
       }
       break;
     case 'grid':
-      if (G.selected === 'card' && !G.cardUsed) {
-        useCardOnGrid();
-      } else if (G.cardUsed) {
-        say('Through the cutouts: 8, then 2, then 6, then 5.');
-        emit('click');
+      if (G.cardUsed) {
+        G.panel = 'decoder';
+        emit('panel');
+        say('The card lies flat. Through the cutouts, in arrow order: the door code.');
+      } else if (G.selected === 'card') {
+        G.panel = 'decoder';
+        emit('panel');
+        say('The punched card hovers over the grid, turned sideways. Align it flat.');
       } else if (G.cardTaken) {
         say('A grid of numbers. Select the decoder card, then click the grid.');
         emit('click');
@@ -313,6 +318,11 @@ export function attachInput(canvas) {
       emit('select');
     } else if (key === 'm' || key === 'M') {
       clickHud('mute');
+    } else if (G.panel === 'decoder' && (key === 'q' || key === 'Q')) {
+      moveCard('rot');
+    } else if (G.panel === 'decoder' && key.startsWith('Arrow')) {
+      e.preventDefault();
+      moveCard(key.slice(5).toLowerCase());
     } else if (G.panel === 'dial' && (key === 'ArrowLeft' || key === 'ArrowRight')) {
       e.preventDefault();
       setFreq(G.freq + (key === 'ArrowRight' ? 0.1 : -0.1));

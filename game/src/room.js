@@ -256,7 +256,8 @@ function drawPosters(ctx) {
       const cy = p.y + 44 + ((Math.floor(i / cols)) - (rows - 1) / 2) * 30;
       icon(ctx, p.motif, cx, cy, 12, p.motif === 'moon' ? '#31597a' : '#c46a1e');
     }
-    txt(ctx, `${p.label} ×${p.count}`, p.x + p.w / 2, p.y + p.h - 18, 17, PAL.ink, 'center', SANS);
+    // label only — the count is the player's to make, not printed for them
+    txt(ctx, p.label, p.x + p.w / 2, p.y + p.h - 18, 17, PAL.ink, 'center', SANS);
   }
 }
 
@@ -835,12 +836,11 @@ export function drawRoom(ctx, t) {
   // lived-in props: clock, tape archive, clue board, fuse box, microphone,
   // headphones, string lights — each one clickable, three hiding keepsakes
   drawProps(ctx, t, 0.2 + locksSolved() * 0.27);
-  // brass plates naming the three locks, legible even at thumbnail size
-  drawLockPlate(ctx, LAYOUT.cabinet.x + LAYOUT.cabinet.w / 2, 574, 'LOCK 1 · CABINET', G.cabinetOpen);
-  drawLockPlate(ctx, LAYOUT.console.x + LAYOUT.console.w / 2, 574, 'LOCK 2 · TUNING DIAL', G.tuned);
-  if (!G.doorOpen) {
-    drawLockPlate(ctx, LAYOUT.door.x + LAYOUT.door.w / 2 - 30, 574, 'LOCK 3 · EXIT KEYPAD', false);
-  }
+  // brass plates naming the four locks, legible even at thumbnail size
+  drawLockPlate(ctx, 180, 574, 'LOCK 1 · CABINET', G.cabinetOpen);
+  drawLockPlate(ctx, 600, 574, 'LOCK 2 · DIAL', G.tuned);
+  drawLockPlate(ctx, 904, 574, 'LOCK 3 · DECODER', G.cardUsed);
+  drawLockPlate(ctx, 1120, 574, 'LOCK 4 · KEYPAD', G.doorOpen);
 
   // the room warms up as locks fall: amber light pooling from the console
   const warmth = 0.1 + locksSolved() * 0.13;

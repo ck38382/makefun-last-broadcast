@@ -1,8 +1,8 @@
 // state.js — The Last Broadcast: all progression state, puzzle data and rules.
-// One radio room, three locks in a chain: cabinet combination -> tuning dial
-// -> door keypad, plus three collectible keepsakes and a clue journal that
-// records every deduction. This module owns the truth; room/props/panels/hud
-// only draw it, input only pokes it.
+// One radio room, four locks in a chain: cabinet combination -> tuning dial
+// -> decoder-card alignment -> door keypad, plus three collectible keepsakes
+// and a clue journal that records every deduction. This module owns the
+// truth; room/props/panels/hud only draw it, input only pokes it.
 
 export const W = 1280;
 export const H = 720;
@@ -69,8 +69,8 @@ const HINTS = [
   ],
   [ // decoder card
     'The punched card matches something mounted beside the door.',
-    'Select the decoder card, then click the number grid by the door.',
-    'Lay the card on the grid: its cutouts reveal four digits, in arrow order.',
+    'Select the decoder card, click the number grid, then rotate and nudge the card until its corner notch meets the grid frame mark.',
+    'Aligned flat, the four cutouts reveal four digits, in numbered-arrow order.',
   ],
   [ // keypad
     "Read the digits through the card's cutouts, in order.",
@@ -97,7 +97,10 @@ export const G = {
   freq: 91.7,
   tuned: false,
   cardTaken: false,
-  cardUsed: false,
+  cardUsed: false, // decoder card aligned flat on the grid (lock 3)
+  cardRot: 1, // quarter-turns the card starts rotated away from true
+  cardDx: 1, // grid cells the card starts shifted right
+  cardDy: -1, // grid cells the card starts shifted up
   keyEntry: '',
   keyState: 'idle', // 'idle' | 'ok' | 'bad'
   doorOpen: false,
@@ -137,6 +140,9 @@ export function resetGame() {
   G.tuned = false;
   G.cardTaken = false;
   G.cardUsed = false;
+  G.cardRot = 1;
+  G.cardDx = 1;
+  G.cardDy = -1;
   G.keepsakes = { vinyl: false, log: false, fuse: false };
   G.keyEntry = '';
   G.keyState = 'idle';
@@ -165,7 +171,8 @@ export function stage() {
 }
 
 export function locksSolved() {
-  return (G.cabinetOpen ? 1 : 0) + (G.tuned ? 1 : 0) + (G.doorOpen ? 1 : 0);
+  return (G.cabinetOpen ? 1 : 0) + (G.tuned ? 1 : 0)
+    + (G.cardUsed ? 1 : 0) + (G.doorOpen ? 1 : 0);
 }
 
 export function objective() {
@@ -176,7 +183,7 @@ export function objective() {
         ? 'Objective: fit the brass knob onto the console dial.'
         : 'Objective: take the brass tuning knob from the cabinet.';
     case 2: return 'Objective: tune the console to the Night Service frequency.';
-    case 3: return 'Objective: lay the decoder card over the number grid by the door.';
+    case 3: return 'Objective: align the decoder card flat over the number grid by the door.';
     case 4: return 'Objective: enter the revealed code on the door keypad.';
     default: return 'Objective complete: the broadcast is restored. Step into the clouds.';
   }
@@ -218,7 +225,7 @@ export function collectKeepsake(id) {
 export function journalEntries() {
   return [
     { lock: 'LOCK 1 · RECORD CABINET', known: true,
-      text: 'Posters: 3 stars, 7 moons, 4 suns. Engraving order Moon → Sun → Star.' },
+      text: 'Three posters repeat stars, moons, suns. Count each motif; the engraving gives the order.' },
     { lock: 'LOCK 1 · COMBINATION', known: G.cabinetOpen,
       text: G.cabinetOpen ? 'Wheels set to 7 · 4 · 3 — cabinet open, brass knob inside.'
         : 'Set the three wheels in the engraved order.' },
@@ -228,10 +235,10 @@ export function journalEntries() {
     { lock: 'LOCK 2 · ON AIR', known: G.tuned,
       text: G.tuned ? '96.4 MHz locked. The console released a punched decoder card.'
         : 'Tune to the Night Service frequency to bring the signal back.' },
-    { lock: 'LOCK 3 · SIGNAL GRID', known: G.cardUsed,
-      text: G.cardUsed ? 'Decoder card on the grid: cutouts read 8 → 2 → 6 → 5.'
-        : 'The punched card matches the number grid beside the door.' },
-    { lock: 'LOCK 3 · EXIT KEYPAD', known: G.doorOpen,
+    { lock: 'LOCK 3 · DECODER CARD', known: G.cardUsed,
+      text: G.cardUsed ? 'Card rotated and nudged flat: cutouts read 8 → 2 → 6 → 5.'
+        : 'The punched card matches the number grid — rotate and nudge it flat.' },
+    { lock: 'LOCK 4 · EXIT KEYPAD', known: G.doorOpen,
       text: G.doorOpen ? 'Code accepted. The door opened onto a sea of clouds.'
         : 'Four digits, in cutout-arrow order, open the exit.' },
   ];
@@ -299,7 +306,7 @@ function progress() {
   G.lastProgressAt = G.t;
 }
 
-// ---- the three locks -------------------------------------------------------
+// ---- the four locks -------------------------------------------------------
 
 export function tryCabinetCode() {
   if (G.wheels.join('') === CABINET_CODE) {
@@ -348,12 +355,36 @@ export function setFreq(f) {
   }
 }
 
-export function useCardOnGrid() {
-  G.cardUsed = true;
-  G.selected = null;
-  progress();
-  emit('chime');
-  say('The card settles over the grid. Four cutouts, four digits — in arrow order.', 'good');
+// Lock 3: the decoder card starts rotated a quarter-turn and shifted a cell
+// off the grid. Rotate (⟳) and nudge (arrows) it until the corner notch meets
+// the frame mark — only then do the cutouts sit over their digits.
+export function cardAligned() {
+  return G.cardRot % 4 === 0 && G.cardDx === 0 && G.cardDy === 0;
+}
+
+export function moveCard(action) {
+  if (G.cardUsed) return;
+  if (action === 'rot') G.cardRot = (G.cardRot + 1) % 4;
+  else if (action === 'left') G.cardDx = Math.max(-2, G.cardDx - 1);
+  else if (action === 'right') G.cardDx = Math.min(2, G.cardDx + 1);
+  else if (action === 'up') G.cardDy = Math.max(-2, G.cardDy - 1);
+  else if (action === 'down') G.cardDy = Math.min(2, G.cardDy + 1);
+  else return;
+  emit('tick');
+  if (cardAligned()) {
+    G.cardUsed = true;
+    G.selected = null;
+    progress();
+    emit('chime');
+    say('The card settles flat. Four cutouts, four digits — in numbered-arrow order.', 'good');
+  } else {
+    const off = Math.abs(G.cardDx) + Math.abs(G.cardDy);
+    say(G.cardRot % 4 !== 0
+      ? 'The card is turned sideways — its corner notch misses the frame mark.'
+      : off === 1
+        ? 'So close: one cell off. Nudge the card flat onto the grid.'
+        : 'The cutouts hover over the wrong numbers. Rotate and nudge the card.');
+  }
 }
 
 export function pressDigit(d) {

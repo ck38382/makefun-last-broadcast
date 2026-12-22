@@ -40,10 +40,10 @@ export function drawHud(ctx, t) {
   // timer
   txt(ctx, 'TIME', 806, 18, 12, PAL.ivoryDim, 'center', SANS);
   txt(ctx, fmtTime(G.elapsed), 806, 42, 26, PAL.ivory, 'center', MONO);
-  // locks with three pips
-  txt(ctx, `LOCKS ${locksSolved()}/3`, 902, 18, 12, PAL.ivoryDim, 'center', SANS);
-  for (let i = 0; i < 3; i++) {
-    const cx = 872 + i * 30;
+  // locks with four pips
+  txt(ctx, `LOCKS ${locksSolved()}/4`, 902, 18, 12, PAL.ivoryDim, 'center', SANS);
+  for (let i = 0; i < 4; i++) {
+    const cx = 860 + i * 28;
     ctx.beginPath();
     ctx.arc(cx, 42, 10, 0, Math.PI * 2);
     ctx.fillStyle = i < locksSolved() ? PAL.green : '#12303e';
@@ -250,7 +250,7 @@ export function drawStart(ctx) {
   txt(ctx, 'the door only opens for a station that is back on air.', 640, rect.y + 198, 19, PAL.ivory, 'center', SANS, 'normal');
   const lines = [
     '•  Click the room to investigate. Clues hide in plain sight.',
-    '•  Three locks: a combination, a tuning dial, a door code.',
+    '•  Four locks: combination, tuning dial, decoder card, door code.',
     '•  Select an inventory item, then click where it belongs.',
     '•  Find 3 keepsakes ★ · J opens the clue journal · H hint.',
   ];

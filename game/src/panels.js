@@ -1,15 +1,18 @@
 // panels.js — the zoom panels of The Last Broadcast: cabinet combination
-// wheels, the big tuning dial, the door keypad, and the clue journal that
-// records every deduction lock by lock. Each panel floats over the room
-// (the room stays visible around it) and publishes its button rects so
-// input.js clicks exactly what is drawn here.
+// wheels, the big tuning dial, the decoder-card alignment, the door keypad,
+// and the clue journal that records every deduction lock by lock. Each panel
+// floats over the room (the room stays visible around it) and publishes its
+// button rects so input.js clicks exactly what is drawn here.
 
-import { G, signal, TARGET_FREQ, journalEntries, keepsakesFound } from './state.js';
+import {
+  G, signal, TARGET_FREQ, journalEntries, keepsakesFound, GRID, CUTOUTS, cardAligned,
+} from './state.js';
 import { PAL, rr, txt, icon, drawWave, drawKnob, freqAngle, SANS, MONO } from './room.js';
 
 export const PANEL_RECTS = {
   cabinet: { x: 330, y: 138, w: 620, h: 428 },
   dial: { x: 330, y: 138, w: 620, h: 428 },
+  decoder: { x: 300, y: 104, w: 680, h: 476 },
   keypad: { x: 896, y: 338, w: 356, h: 260 },
   journal: { x: 300, y: 104, w: 680, h: 476 },
 };
@@ -238,6 +241,182 @@ function drawKeypadPanel(ctx, rect) {
   }
 }
 
+// ---- decoder card alignment (lock 3) ------------------------------------------
+// The punched card floats over a big copy of the signal grid, rotated and
+// shifted off true. Rotate and nudge it until the corner notch meets the
+// frame mark; the cutouts then reveal the door code in arrow order.
+
+const DEC_CELL = 62;
+const DEC_GRID = { x: 424, y: 214 }; // top-left of the 4x4 grid in the panel
+
+function decoderButtons(rect) {
+  const bx = rect.x + rect.w - 196;
+  const by = rect.y + 176;
+  return [
+    { id: 'close', ...closeRect(rect) },
+    { id: 'cardRot', x: bx, y: by, w: 156, h: 48 },
+    { id: 'cardUp', x: bx + 52, y: by + 68, w: 52, h: 44 },
+    { id: 'cardLeft', x: bx, y: by + 116, w: 52, h: 44 },
+    { id: 'cardRight', x: bx + 104, y: by + 116, w: 52, h: 44 },
+    { id: 'cardDown', x: bx + 52, y: by + 164, w: 52, h: 44 },
+  ];
+}
+
+function drawDecoderPanel(ctx, rect) {
+  panelShell(ctx, rect, 'DECODER CARD — SIGNAL GRID', 0.34);
+  txt(ctx, G.cardUsed
+    ? 'flat and true — read the digits in numbered-arrow order'
+    : 'rotate and nudge the card until its notch meets the frame mark',
+  rect.x + rect.w / 2, rect.y + 66, 16, PAL.ivoryDim, 'center', SANS, 'normal');
+  const gx = DEC_GRID.x;
+  const gy = DEC_GRID.y;
+  const gs = DEC_CELL * 4;
+  // grid frame with its alignment mark at the top-left corner
+  rr(ctx, gx - 14, gy - 14, gs + 28, gs + 28, 10);
+  ctx.fillStyle = '#0d303e';
+  ctx.fill();
+  ctx.strokeStyle = G.cardUsed ? PAL.green : PAL.brass;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(gx - 14, gy - 14);
+  ctx.lineTo(gx + 16, gy - 14);
+  ctx.lineTo(gx - 14, gy + 16);
+  ctx.closePath();
+  ctx.fillStyle = PAL.amberHot;
+  ctx.fill();
+  txt(ctx, 'SIGNAL GRID', gx + gs / 2, gy - 30, 14, PAL.amberHot, 'center', SANS);
+  // the numbers themselves
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const cx = gx + c * DEC_CELL;
+      const cy = gy + r * DEC_CELL;
+      rr(ctx, cx + 3, cy + 3, DEC_CELL - 6, DEC_CELL - 6, 8);
+      ctx.fillStyle = '#123a4a';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(138,100,37,0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      txt(ctx, String(GRID[r][c]), cx + DEC_CELL / 2, cy + DEC_CELL / 2 + 1, 34,
+        PAL.ivoryDim, 'center', MONO);
+    }
+  }
+  // the punched card, in its current rotated/shifted pose, with real holes
+  const ccx = gx + gs / 2 + G.cardDx * DEC_CELL;
+  const ccy = gy + gs / 2 + G.cardDy * DEC_CELL;
+  ctx.save();
+  ctx.translate(ccx, ccy);
+  ctx.rotate(G.cardRot * Math.PI / 2);
+  ctx.shadowColor = 'rgba(0,0,0,0.55)';
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 6;
+  const half = gs / 2 + 10;
+  ctx.beginPath();
+  ctx.rect(-half, -half, half * 2, half * 2);
+  for (const { c, r } of CUTOUTS) {
+    const hx = -gs / 2 + c * DEC_CELL + 7;
+    const hy = -gs / 2 + r * DEC_CELL + 7;
+    ctx.rect(hx, hy, DEC_CELL - 14, DEC_CELL - 14);
+  }
+  ctx.fillStyle = 'rgba(242,231,207,0.96)';
+  ctx.fill('evenodd');
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = PAL.brassDark;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(-half, -half, half * 2, half * 2);
+  // corner notch that must meet the frame mark
+  ctx.beginPath();
+  ctx.moveTo(-half, -half);
+  ctx.lineTo(-half + 30, -half);
+  ctx.lineTo(-half, -half + 30);
+  ctx.closePath();
+  ctx.fillStyle = '#c46a1e';
+  ctx.fill();
+  // numbered arrows beside each cutout, in reading order
+  CUTOUTS.forEach(({ c, r }, i) => {
+    const hx = -gs / 2 + c * DEC_CELL + DEC_CELL / 2;
+    const hy = -gs / 2 + r * DEC_CELL + 2;
+    ctx.beginPath();
+    ctx.arc(hx + 22, hy, 12, 0, Math.PI * 2);
+    ctx.fillStyle = '#c46a1e';
+    ctx.fill();
+    ctx.strokeStyle = PAL.ivory;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    txt(ctx, String(i + 1), hx + 22, hy + 1, 15, PAL.ivory, 'center', SANS);
+    txt(ctx, '→', hx + 6, hy + 1, 15, '#c46a1e', 'center', SANS);
+  });
+  // printed card furniture: inner rule, punched-dot lattice, station seal —
+  // a real punched card is dense with print, not a blank slab
+  ctx.strokeStyle = 'rgba(138,100,37,0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-half + 8, -half + 8, half * 2 - 16, half * 2 - 16);
+  ctx.fillStyle = 'rgba(138,100,37,0.4)';
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      if (CUTOUTS.some((k) => k.c === c && k.r === r)) continue;
+      const px = -gs / 2 + c * DEC_CELL + DEC_CELL / 2;
+      const py = -gs / 2 + r * DEC_CELL + DEC_CELL / 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(px - 14, py + 14, 2, 0, Math.PI * 2);
+      ctx.arc(px + 14, py - 14, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.beginPath();
+  ctx.arc(half - 36, half - 36, 22, 0, Math.PI * 2);
+  ctx.strokeStyle = '#c46a1e';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  txt(ctx, '96.4', half - 36, half - 41, 13, '#c46a1e', 'center', MONO);
+  txt(ctx, 'NIGHT SVC', half - 36, half - 26, 8.5, '#c46a1e', 'center', SANS);
+  txt(ctx, 'NIGHT SERVICE · DECODER', -half + 14, half - 14, 13, PAL.brassDark, 'left', SANS);
+  ctx.restore();
+  // revealed digits, lit through the cutouts once aligned
+  if (G.cardUsed || cardAligned()) {
+    CUTOUTS.forEach(({ c, r }, i) => {
+      const cx = gx + c * DEC_CELL + DEC_CELL / 2;
+      const cy = gy + r * DEC_CELL + DEC_CELL / 2;
+      ctx.save();
+      ctx.shadowColor = 'rgba(126,231,135,0.9)';
+      ctx.shadowBlur = 14;
+      txt(ctx, String(GRID[r][c]), cx, cy + 1, 38, PAL.green, 'center', MONO);
+      ctx.restore();
+      if (i < 3) {
+        const n = CUTOUTS[i + 1];
+        ctx.strokeStyle = 'rgba(126,231,135,0.65)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(gx + n.c * DEC_CELL + DEC_CELL / 2, gy + n.r * DEC_CELL + DEC_CELL / 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    });
+  }
+  // controls
+  const labels = {
+    cardRot: '⟳ ROTATE', cardUp: '▲', cardLeft: '◀', cardRight: '▶', cardDown: '▼',
+  };
+  for (const b of decoderButtons(rect)) {
+    if (b.id === 'close') continue;
+    button(ctx, b, labels[b.id], {
+      size: b.id === 'cardRot' ? 19 : 22,
+      fill: G.cardUsed ? '#123d1e' : '#174b5c',
+      color: G.cardUsed ? PAL.green : PAL.ivory,
+    });
+  }
+  txt(ctx, G.cardUsed ? 'LOCK 3 OPEN ✓' : 'Q rotate · arrows nudge',
+    rect.x + rect.w - 118, rect.y + 420, 15,
+    G.cardUsed ? PAL.green : PAL.ivoryDim, 'center', SANS);
+  txt(ctx, 'Esc steps back to the room', rect.x + rect.w / 2, rect.y + rect.h - 18,
+    14, PAL.ivoryDim, 'center', SANS, 'normal');
+}
+
 // ---- clue journal --------------------------------------------------------------
 
 function journalButtons(rect) {
@@ -248,7 +427,7 @@ function journalButtons(rect) {
 // off as they are earned, sealed entries still blank. J toggles it.
 function drawJournalPanel(ctx, rect) {
   panelShell(ctx, rect, 'CLUE JOURNAL — STATION LOG', 0.3);
-  txt(ctx, `three locks · every clue hidden in plain sight · keepsakes ${keepsakesFound()}/3 ★`,
+  txt(ctx, `four locks · every clue hidden in plain sight · keepsakes ${keepsakesFound()}/3 ★`,
     rect.x + rect.w / 2, rect.y + 66, 16, PAL.ivoryDim, 'center', SANS, 'normal');
   journalEntries().forEach((entry, i) => {
     const ey = rect.y + 92 + i * 60;
@@ -276,6 +455,7 @@ export function panelButtons() {
   const rect = PANEL_RECTS[G.panel];
   if (G.panel === 'cabinet') return cabinetButtons(rect);
   if (G.panel === 'dial') return dialButtons(rect);
+  if (G.panel === 'decoder') return decoderButtons(rect);
   if (G.panel === 'journal') return journalButtons(rect);
   return keypadButtons(rect);
 }
@@ -289,6 +469,7 @@ export function drawPanel(ctx, t) {
   }
   if (G.panel === 'cabinet') drawCabinetPanel(ctx, rect);
   else if (G.panel === 'dial') drawDialPanel(ctx, rect, t);
+  else if (G.panel === 'decoder') drawDecoderPanel(ctx, rect);
   else if (G.panel === 'journal') drawJournalPanel(ctx, rect);
   else drawKeypadPanel(ctx, rect);
   ctx.restore();

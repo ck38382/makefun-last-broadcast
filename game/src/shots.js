@@ -1,14 +1,14 @@
 // shots.js — deterministic screenshot staging for The Last Broadcast.
-// ?shot=cover|cabinet|dial|escape puts the real game into a real mid-escape
+// ?shot=cover|dial|decoder|escape puts the real game into a real mid-escape
 // state (no mockups: same state, same renderer, clock pinned) so the four
 // screenshots in shots.json show exactly what a player sees: the whole room,
-// then each of the three locks up close.
+// then the dial, the decoder alignment and the escape up close.
 
 import { G, resetGame, say } from './state.js';
 
 // Two locks down: cabinet open, knob fitted, signal locked, decoder card in
 // hand, all three keepsakes collected. The cover shows the whole room
-// mid-escape with a full inventory, clues and lock plates legible.
+// mid-escape with a full inventory, clues and four lock plates legible.
 function stageTwoLocksDown() {
   resetGame();
   G.cabinetOpen = true;
@@ -32,24 +32,30 @@ export function applyShot(name) {
     stageTwoLocksDown();
     G.elapsed = 127;
     say('The Night Service is back on air — a punched decoder card slid from the console.', 'good');
-  } else if (name === 'cabinet') {
-    // lock 1 up close: wheels already turned to the poster-count combination
-    resetGame();
-    G.wheels = [7, 4, 3];
-    G.keepsakes = { vinyl: false, log: true, fuse: false };
-    G.elapsed = 48;
-    G.panel = 'cabinet';
-    say('Seven moons, four suns, three stars — Moon → Sun → Star. Turn the wheels.', 'good');
   } else if (name === 'dial') {
     stageTwoLocksDown();
     G.elapsed = 96;
     G.panel = 'dial';
-    say('96.4 MHz — signal locked. The console releases a punched decoder card.', 'good');
+    say('Signal locked. The console releases a punched decoder card.', 'good');
+  } else if (name === 'decoder') {
+    // lock 3 up close: card rotated and nudged flat, cutouts revealing the code
+    stageTwoLocksDown();
+    G.elapsed = 168;
+    G.selected = null;
+    G.cardRot = 0;
+    G.cardDx = 0;
+    G.cardDy = 0;
+    G.cardUsed = true;
+    G.panel = 'decoder';
+    say('The card settles flat. Four cutouts, four digits — in numbered-arrow order.', 'good');
   } else if (name === 'escape') {
     stageTwoLocksDown();
     G.elapsed = 222;
     G.hintsUsed = 2;
     G.selected = null;
+    G.cardRot = 0;
+    G.cardDx = 0;
+    G.cardDy = 0;
     G.cardUsed = true;
     G.keyEntry = '8265';
     G.keyState = 'ok';
