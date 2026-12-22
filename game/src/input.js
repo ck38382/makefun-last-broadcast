@@ -5,7 +5,7 @@
 import {
   G, LAYOUT, say, emit, resetGame, useHint, tryCabinetCode, takeKnob,
   installKnob, setFreq, moveCard, pressDigit, backspaceKey, clearKey,
-  collectKeepsake, KEEPSAKES,
+  pressMotif, collectKeepsake, KEEPSAKES,
 } from './state.js';
 import { PROP_RECTS } from './props.js';
 import { panelButtons, PANEL_RECTS, DIAL_PANEL } from './panels.js';
@@ -67,6 +67,8 @@ function clickPanelButton(id) {
     emit('tick');
   } else if (id === 'openCabinet') {
     tryCabinetCode();
+  } else if (id.startsWith('tx-')) {
+    pressMotif(id.slice(3));
   } else if (id.startsWith('card')) {
     moveCard(id.slice(4).toLowerCase());
   } else if (id.startsWith('freq')) {
@@ -137,6 +139,10 @@ function clickRoom(id) {
     case 'keypad':
       if (G.doorOpen) {
         say('Open sky and cloud. Freedom smells like ozone and sunset.');
+      } else if (G.keypadOk) {
+        G.panel = 'transmit';
+        emit('panel');
+        say('The seal hums, waiting for the sign-off. Five motif keys, live.');
       } else {
         G.panel = 'keypad';
         emit('panel');
@@ -166,10 +172,16 @@ function clickRoom(id) {
       emit('click');
       break;
     case 'microphone':
-      say(G.tuned
-        ? 'The microphone tally lamp burns red. You are live, Night Service.'
-        : 'A broadcast microphone, dead air. It wants a signal behind it.');
-      emit('click');
+      if (G.keypadOk && !G.transmitted) {
+        G.panel = 'transmit';
+        emit('panel');
+        say('Live mic. The seal is listening for the sign-off sequence.');
+      } else {
+        say(G.tuned
+          ? 'The microphone tally lamp burns red. You are live, Night Service.'
+          : 'A broadcast microphone, dead air. It wants a signal behind it.');
+        emit('click');
+      }
       break;
     case 'wallClock':
       say('The studio clock froze at 19:43 — the minute the signal died. 7, 4, 3…');
@@ -326,6 +338,8 @@ export function attachInput(canvas) {
     } else if (G.panel === 'dial' && (key === 'ArrowLeft' || key === 'ArrowRight')) {
       e.preventDefault();
       setFreq(G.freq + (key === 'ArrowRight' ? 0.1 : -0.1));
+    } else if (G.panel === 'transmit' && /^[1-4]$/.test(key)) {
+      pressMotif(['moon', 'star', 'sun', 'wave'][Number(key) - 1]);
     } else if (G.panel === 'keypad' && /^[0-9]$/.test(key)) {
       pressDigit(key);
     } else if (G.panel === 'keypad' && key === 'Backspace') {

@@ -1,14 +1,14 @@
 // shots.js — deterministic screenshot staging for The Last Broadcast.
-// ?shot=cover|dial|decoder|escape puts the real game into a real mid-escape
+// ?shot=cover|dial|decoder|transmit puts the real game into a real mid-escape
 // state (no mockups: same state, same renderer, clock pinned) so the four
 // screenshots in shots.json show exactly what a player sees: the whole room,
-// then the dial, the decoder alignment and the escape up close.
+// then the dial, the decoder alignment and the final transmission up close.
 
 import { G, resetGame, say } from './state.js';
 
 // Two locks down: cabinet open, knob fitted, signal locked, decoder card in
 // hand, all three keepsakes collected. The cover shows the whole room
-// mid-escape with a full inventory, clues and four lock plates legible.
+// mid-escape with a full inventory, clues and five lock plates legible.
 function stageTwoLocksDown() {
   resetGame();
   G.cabinetOpen = true;
@@ -48,7 +48,9 @@ export function applyShot(name) {
     G.cardUsed = true;
     G.panel = 'decoder';
     say('The card settles flat. Four cutouts, four digits — in numbered-arrow order.', 'good');
-  } else if (name === 'escape') {
+  } else if (name === 'transmit') {
+    // lock 5 up close: code accepted, sign-off three motifs in, listeners
+    // answering, the seal about to release
     stageTwoLocksDown();
     G.elapsed = 222;
     G.hintsUsed = 2;
@@ -59,12 +61,10 @@ export function applyShot(name) {
     G.cardUsed = true;
     G.keyEntry = '8265';
     G.keyState = 'ok';
-    G.doorOpen = true;
-    G.doorT = 1;
-    G.finished = true;
-    G.winAt = Infinity; // hold the moment of escape, before the win screen
-    G.panel = 'keypad';
-    say('SIGNAL RESTORED — the door opens onto a sea of clouds. You escaped!', 'good');
+    G.keypadOk = true;
+    G.transmitStep = 3;
+    G.panel = 'transmit';
+    say('…playing it loud on the night ferry.', 'good');
   } else {
     return false;
   }

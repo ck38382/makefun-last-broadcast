@@ -82,9 +82,23 @@ export function iconSun(ctx, x, y, r, color) {
   ctx.fill();
 }
 
+export function iconWave(ctx, x, y, r, color) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(2.5, r * 0.24);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i <= 24; i++) {
+    const px = x - r * 1.15 + (i / 24) * r * 2.3;
+    const py = y + Math.sin((i / 24) * Math.PI * 2.4) * r * 0.55;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+}
+
 export function icon(ctx, motif, x, y, r, color) {
   if (motif === 'star') iconStar(ctx, x, y, r, color);
   else if (motif === 'moon') iconMoon(ctx, x, y, r, color);
+  else if (motif === 'wave') iconWave(ctx, x, y, r, color);
   else iconSun(ctx, x, y, r, color);
 }
 
@@ -189,6 +203,19 @@ export function drawSky(ctx, x, y, w, h, t, bright = 1, antenna = true) {
     ctx.arc(ax, y + h * 0.14, 5, 0, Math.PI * 2);
     ctx.fillStyle = PAL.red;
     ctx.fill();
+  }
+  // once the signal is back, broadcast rings roll off the mast — faster and
+  // brighter while the final transmission is going out
+  if (G.tuned) {
+    const speed = G.keypadOk && !G.transmitted ? 0.9 : 0.45;
+    for (let i = 0; i < 3; i++) {
+      const phase = (t * speed + i / 3) % 1;
+      ctx.beginPath();
+      ctx.arc(ax, y + h * 0.14, 10 + phase * 74, -Math.PI * 0.85, Math.PI * 0.35);
+      ctx.strokeStyle = `rgba(126,231,135,${(1 - phase) * 0.75})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -835,15 +862,16 @@ export function drawRoom(ctx, t) {
   drawDoor(ctx, t);
   // lived-in props: clock, tape archive, clue board, fuse box, microphone,
   // headphones, string lights — each one clickable, three hiding keepsakes
-  drawProps(ctx, t, 0.2 + locksSolved() * 0.27);
-  // brass plates naming the four locks, legible even at thumbnail size
-  drawLockPlate(ctx, 180, 574, 'LOCK 1 · CABINET', G.cabinetOpen);
-  drawLockPlate(ctx, 600, 574, 'LOCK 2 · DIAL', G.tuned);
-  drawLockPlate(ctx, 904, 574, 'LOCK 3 · DECODER', G.cardUsed);
-  drawLockPlate(ctx, 1120, 574, 'LOCK 4 · KEYPAD', G.doorOpen);
+  drawProps(ctx, t, 0.2 + locksSolved() * 0.22);
+  // brass plates naming the five locks, legible even at thumbnail size
+  drawLockPlate(ctx, 150, 574, 'LOCK 1 · CABINET', G.cabinetOpen);
+  drawLockPlate(ctx, 420, 574, 'LOCK 2 · DIAL', G.tuned);
+  drawLockPlate(ctx, 660, 574, 'LOCK 3 · DECODER', G.cardUsed);
+  drawLockPlate(ctx, 900, 574, 'LOCK 4 · KEYPAD', G.keypadOk);
+  drawLockPlate(ctx, 1130, 574, 'LOCK 5 · TRANSMIT', G.transmitted);
 
   // the room warms up as locks fall: amber light pooling from the console
-  const warmth = 0.1 + locksSolved() * 0.13;
+  const warmth = 0.1 + locksSolved() * 0.11;
   const light = ctx.createRadialGradient(600, 430, 60, 600, 430, 640);
   light.addColorStop(0, `rgba(255,179,71,${warmth})`);
   light.addColorStop(1, 'rgba(255,179,71,0)');

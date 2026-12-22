@@ -1,8 +1,9 @@
 // state.js — The Last Broadcast: all progression state, puzzle data and rules.
-// One radio room, four locks in a chain: cabinet combination -> tuning dial
-// -> decoder-card alignment -> door keypad, plus three collectible keepsakes
-// and a clue journal that records every deduction. This module owns the
-// truth; room/props/panels/hud only draw it, input only pokes it.
+// One radio room, five locks in a chain: cabinet combination -> tuning dial
+// -> decoder-card alignment -> door keypad -> the final transmission sign-off
+// sequence, plus three collectible keepsakes and a clue journal that records
+// every deduction. This module owns the truth; room/props/panels/hud only
+// draw it, input only pokes it.
 
 export const W = 1280;
 export const H = 720;
@@ -77,6 +78,11 @@ const HINTS = [
     'Follow the numbered arrows on the card, first cutout to last.',
     'The door code is 8 · 2 · 6 · 5.',
   ],
+  [ // final transmission
+    'The seal wants the station sign-off, sent live. The clue board keeps the programme card.',
+    'Five motif keys, in the order the Night Service always signed off.',
+    'Moon → Star → Sun → Moon → Wave. A wrong key restarts the sequence.',
+  ],
   ['You are out. Restart and beat your time.'],
 ];
 
@@ -103,6 +109,9 @@ export const G = {
   cardDy: -1, // grid cells the card starts shifted up
   keyEntry: '',
   keyState: 'idle', // 'idle' | 'ok' | 'bad'
+  keypadOk: false, // door code accepted (lock 4); the seal still wants lock 5
+  transmitStep: 0, // motifs of the sign-off sequence sent so far
+  transmitted: false, // final transmission sent (lock 5)
   doorOpen: false,
   doorT: 0, // 0 shut .. 1 fully open, animated by main.js
   finished: false,
@@ -112,7 +121,7 @@ export const G = {
   selected: null, // inventory item id
   hintsUsed: 0,
   wrongAttempts: 0, // rejected codes, small score penalty
-  hintIdx: [0, 0, 0, 0, 0, 0],
+  hintIdx: [0, 0, 0, 0, 0, 0, 0],
   message: '',
   messageTone: 'info', // 'info' | 'good' | 'bad'
   shakeUntil: -1,
@@ -146,6 +155,9 @@ export function resetGame() {
   G.keepsakes = { vinyl: false, log: false, fuse: false };
   G.keyEntry = '';
   G.keyState = 'idle';
+  G.keypadOk = false;
+  G.transmitStep = 0;
+  G.transmitted = false;
   G.doorOpen = false;
   G.doorT = 0;
   G.finished = false;
@@ -153,16 +165,17 @@ export function resetGame() {
   G.selected = null;
   G.hintsUsed = 0;
   G.wrongAttempts = 0;
-  G.hintIdx = [0, 0, 0, 0, 0, 0];
+  G.hintIdx = [0, 0, 0, 0, 0, 0, 0];
   G.shakeUntil = -1;
   G.lastProgressAt = G.t;
   say('The last broadcast ended at sunset. The door will not open until the signal returns.');
 }
 
 // Which link of the chain the player is on: 0 cabinet, 1 knob, 2 tuning,
-// 3 decoder card, 4 keypad, 5 escaped.
+// 3 decoder card, 4 keypad, 5 final transmission, 6 escaped.
 export function stage() {
-  if (G.doorOpen) return 5;
+  if (G.transmitted) return 6;
+  if (G.keypadOk) return 5;
   if (G.cardUsed) return 4;
   if (G.tuned) return 3;
   if (G.knobInstalled) return 2;
@@ -172,7 +185,7 @@ export function stage() {
 
 export function locksSolved() {
   return (G.cabinetOpen ? 1 : 0) + (G.tuned ? 1 : 0)
-    + (G.cardUsed ? 1 : 0) + (G.doorOpen ? 1 : 0);
+    + (G.cardUsed ? 1 : 0) + (G.keypadOk ? 1 : 0) + (G.transmitted ? 1 : 0);
 }
 
 export function objective() {
@@ -185,6 +198,7 @@ export function objective() {
     case 2: return 'Objective: tune the console to the Night Service frequency.';
     case 3: return 'Objective: align the decoder card flat over the number grid by the door.';
     case 4: return 'Objective: enter the revealed code on the door keypad.';
+    case 5: return 'Objective: send the final transmission — the sign-off sequence, live.';
     default: return 'Objective complete: the broadcast is restored. Step into the clouds.';
   }
 }
@@ -238,9 +252,12 @@ export function journalEntries() {
     { lock: 'LOCK 3 · DECODER CARD', known: G.cardUsed,
       text: G.cardUsed ? 'Card rotated and nudged flat: cutouts read 8 → 2 → 6 → 5.'
         : 'The punched card matches the number grid — rotate and nudge it flat.' },
-    { lock: 'LOCK 4 · EXIT KEYPAD', known: G.doorOpen,
-      text: G.doorOpen ? 'Code accepted. The door opened onto a sea of clouds.'
+    { lock: 'LOCK 4 · EXIT KEYPAD', known: G.keypadOk,
+      text: G.keypadOk ? 'Code accepted. The seal now wants one last sign-off, live.'
         : 'Four digits, in cutout-arrow order, open the exit.' },
+    { lock: 'LOCK 5 · FINAL TRANSMISSION', known: G.transmitted,
+      text: G.transmitted ? 'Moon → Star → Sun → Moon → Wave. The listeners answered. Door open.'
+        : 'The programme card on the clue board keeps the sign-off order.' },
   ];
 }
 
@@ -278,7 +295,7 @@ export function hintUrgent() {
 
 export function score() {
   return Math.max(100, 1200 - Math.floor(G.elapsed) * 2 - G.hintsUsed * 80
-    - G.wrongAttempts * 25 + keepsakesFound() * 150);
+    - G.wrongAttempts * 25 + keepsakesFound() * 150 + (G.transmitted ? 200 : 0));
 }
 
 // Three endings by how complete the escape was: bare escape, keepsake
@@ -306,7 +323,7 @@ function progress() {
   G.lastProgressAt = G.t;
 }
 
-// ---- the four locks -------------------------------------------------------
+// ---- the five locks -------------------------------------------------------
 
 export function tryCabinetCode() {
   if (G.wheels.join('') === CABINET_CODE) {
@@ -388,7 +405,7 @@ export function moveCard(action) {
 }
 
 export function pressDigit(d) {
-  if (G.doorOpen) return;
+  if (G.keypadOk) return;
   if (G.keyEntry.length >= 4) G.keyEntry = '';
   G.keyState = 'idle';
   G.keyEntry += d;
@@ -396,14 +413,12 @@ export function pressDigit(d) {
   if (G.keyEntry.length < 4) return;
   if (G.keyEntry === DOOR_CODE) {
     G.keyState = 'ok';
-    G.doorOpen = true;
-    G.finished = true;
-    G.winAt = G.t + 2.0;
-    G.panel = null;
+    G.keypadOk = true;
+    G.panel = 'transmit'; // the seal hands you straight to the transmitter
     progress();
-    emit('door');
+    emit('unlock');
     emit('chime');
-    say('SIGNAL RESTORED — the door slides open onto a sea of clouds. You escaped!', 'good');
+    say('Code accepted — but the seal holds. One last sign-off, live, and it lets go.', 'good');
   } else {
     G.keyState = 'bad';
     G.wrongAttempts += 1;
@@ -413,15 +428,55 @@ export function pressDigit(d) {
   }
 }
 
+// Lock 5: the final transmission. The door seal is a broadcast interlock —
+// it only releases for a station that signs off properly, live, in the
+// programme-card order pinned on the clue board. A wrong motif key drops
+// the carrier and the sequence starts over.
+export const TRANSMIT_SEQ = ['moon', 'star', 'sun', 'moon', 'wave'];
+export const TRANSMIT_REPLIES = [
+  '…copy that, Night Service. We hear you.',
+  '…the harbour lights just came back on.',
+  '…playing it loud on the night ferry.',
+  '…one more song, for whoever is listening.',
+  'SIGNAL RESTORED — every receiver on the coast answers at once.',
+];
+
+export function pressMotif(motif) {
+  if (!G.keypadOk || G.transmitted) return;
+  if (motif !== TRANSMIT_SEQ[G.transmitStep]) {
+    G.transmitStep = 0;
+    G.wrongAttempts += 1;
+    G.shakeUntil = G.t + 0.45;
+    emit('buzz');
+    say('Wrong key — the carrier drops. The sign-off starts over.', 'bad');
+    return;
+  }
+  G.transmitStep += 1;
+  progress();
+  if (G.transmitStep >= TRANSMIT_SEQ.length) {
+    G.transmitted = true;
+    G.doorOpen = true;
+    G.finished = true;
+    G.winAt = G.t + 2.4;
+    G.panel = null;
+    emit('door');
+    emit('chime');
+    say('FINAL TRANSMISSION SENT — the seal releases and the door opens over the clouds!', 'good');
+  } else {
+    emit('chime');
+    say(TRANSMIT_REPLIES[G.transmitStep - 1], 'good');
+  }
+}
+
 export function backspaceKey() {
-  if (G.doorOpen) return;
+  if (G.keypadOk) return;
   G.keyEntry = G.keyEntry.slice(0, -1);
   G.keyState = 'idle';
   emit('click');
 }
 
 export function clearKey() {
-  if (G.doorOpen) return;
+  if (G.keypadOk) return;
   G.keyEntry = '';
   G.keyState = 'idle';
   emit('click');

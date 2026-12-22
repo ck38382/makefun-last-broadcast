@@ -110,14 +110,15 @@ export function drawClueBoard(ctx, t) {
   const notes = [
     ['MOON→SUN→STAR', G.cabinetOpen],
     ['TUNE TO HOME', G.tuned],
-    ['CARD→GRID→?', G.cardUsed],
+    ['CARD→GRID→CODE', G.cardUsed],
+    ['☾→★→☀→☾→∿', G.transmitted],
   ];
   notes.forEach(([label, earned], i) => {
-    const ny = r.y + 6 + i * 34;
+    const ny = r.y + 2 + i * 26;
     ctx.save();
-    ctx.translate(r.x + r.w / 2, ny + 13);
+    ctx.translate(r.x + r.w / 2, ny + 11);
     ctx.rotate(i % 2 === 0 ? -0.03 : 0.025);
-    rr(ctx, -52, -13, 104, 26, 3);
+    rr(ctx, -52, -11, 104, 22, 3);
     ctx.fillStyle = earned ? '#ffe9b8' : PAL.ivory;
     ctx.fill();
     ctx.strokeStyle = 'rgba(138,100,37,0.6)';
@@ -125,7 +126,7 @@ export function drawClueBoard(ctx, t) {
     ctx.stroke();
     txt(ctx, label, 0, 1, 10.5, PAL.ink, 'center', SANS);
     ctx.beginPath();
-    ctx.arc(0, -13, 4, 0, Math.PI * 2);
+    ctx.arc(0, -11, 4, 0, Math.PI * 2);
     ctx.fillStyle = earned ? '#3f7a5c' : PAL.red;
     ctx.fill();
     ctx.restore();
@@ -315,7 +316,7 @@ export function drawKeepsakeGlint(ctx, x, y, t) {
   ctx.restore();
 }
 
-// Brass nameplate screwed under a lock, so the four locks read at a glance
+// Brass nameplate screwed under a lock, so the five locks read at a glance
 // even shrunk to thumbnail size: LOCK 1 / LOCK 2 / LOCK 3 plus its state.
 export function drawLockPlate(ctx, x, y, label, solved) {
   const w = label.length * 9.5 + 34;

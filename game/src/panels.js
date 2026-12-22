@@ -1,11 +1,13 @@
 // panels.js — the zoom panels of The Last Broadcast: cabinet combination
 // wheels, the big tuning dial, the decoder-card alignment, the door keypad,
-// and the clue journal that records every deduction lock by lock. Each panel
-// floats over the room (the room stays visible around it) and publishes its
-// button rects so input.js clicks exactly what is drawn here.
+// the final-transmission sign-off keys, and the clue journal that records
+// every deduction lock by lock. Each panel floats over the room (the room
+// stays visible around it) and publishes its button rects so input.js clicks
+// exactly what is drawn here.
 
 import {
   G, signal, TARGET_FREQ, journalEntries, keepsakesFound, GRID, CUTOUTS, cardAligned,
+  TRANSMIT_SEQ, TRANSMIT_REPLIES,
 } from './state.js';
 import { PAL, rr, txt, icon, drawWave, drawKnob, freqAngle, SANS, MONO } from './room.js';
 
@@ -14,6 +16,7 @@ export const PANEL_RECTS = {
   dial: { x: 330, y: 138, w: 620, h: 428 },
   decoder: { x: 300, y: 104, w: 680, h: 476 },
   keypad: { x: 896, y: 338, w: 356, h: 260 },
+  transmit: { x: 300, y: 104, w: 680, h: 476 },
   journal: { x: 300, y: 104, w: 680, h: 476 },
 };
 
@@ -227,7 +230,7 @@ function drawKeypadPanel(ctx, rect) {
   const shown = G.keyEntry.padEnd(4, '·').split('').join(' ');
   txt(ctx, shown, disp.x + disp.w / 2, disp.y + disp.h / 2 + 1, 26,
     G.keyState === 'ok' ? PAL.green : G.keyState === 'bad' ? PAL.red : PAL.amberHot, 'center', MONO);
-  if (G.cardUsed && !G.doorOpen) {
+  if (G.cardUsed && !G.keypadOk) {
     txt(ctx, 'cutouts: 8 → 2 → 6 → 5', rect.x + rect.w - 28, rect.y + 71, 15, PAL.ivoryDim, 'right', SANS, 'normal');
   }
   for (const b of keypadButtons(rect)) {
@@ -417,6 +420,85 @@ function drawDecoderPanel(ctx, rect) {
     14, PAL.ivoryDim, 'center', SANS, 'normal');
 }
 
+// ---- final transmission (lock 5) ---------------------------------------------
+// The broadcast interlock: five motif keys, sent live in the programme-card
+// order. Each correct key lights its slot on the sign-off strip and a
+// listener answers; a wrong key drops the carrier back to the start.
+
+const MOTIF_KEYS = [
+  ['moon', 'MOON', '1'],
+  ['star', 'STAR', '2'],
+  ['sun', 'SUN', '3'],
+  ['wave', 'WAVE', '4'],
+];
+
+function transmitButtons(rect) {
+  const list = [{ id: 'close', ...closeRect(rect) }];
+  MOTIF_KEYS.forEach(([motif], i) => {
+    list.push({
+      id: `tx-${motif}`,
+      x: rect.x + 56 + i * 148,
+      y: rect.y + 264,
+      w: 128,
+      h: 112,
+    });
+  });
+  return list;
+}
+
+function drawTransmitPanel(ctx, rect, t) {
+  panelShell(ctx, rect, 'FINAL TRANSMISSION', 0.3);
+  txt(ctx, 'the seal releases only for a proper sign-off — send it live, in programme-card order',
+    rect.x + rect.w / 2, rect.y + 66, 16, PAL.ivoryDim, 'center', SANS, 'normal');
+  // sign-off strip: the five slots, lit as they are sent
+  TRANSMIT_SEQ.forEach((motif, i) => {
+    const cx = rect.x + rect.w / 2 + (i - 2) * 92;
+    const cy = rect.y + 128;
+    const sent = i < G.transmitStep || G.transmitted;
+    const next = i === G.transmitStep && !G.transmitted;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+    ctx.fillStyle = sent ? '#123d1e' : '#04141c';
+    ctx.fill();
+    ctx.strokeStyle = sent ? PAL.green : next ? PAL.amberHot : PAL.brassDark;
+    ctx.lineWidth = next ? 3.5 : 2.5;
+    ctx.stroke();
+    icon(ctx, motif, cx, cy, 19, sent ? PAL.green : next ? PAL.amberHot : PAL.ivoryDim);
+    txt(ctx, String(i + 1), cx + 26, cy - 26, 14, PAL.ivoryDim, 'center', MONO);
+    if (i < TRANSMIT_SEQ.length - 1) {
+      txt(ctx, '→', cx + 46, cy, 22, PAL.amber, 'center', SANS);
+    }
+  });
+  // live waveform + the last listener who answered
+  drawWave(ctx, rect.x + 120, rect.y + 178, rect.w - 240, 52, t);
+  const reply = G.transmitted
+    ? TRANSMIT_REPLIES[TRANSMIT_REPLIES.length - 1]
+    : G.transmitStep > 0
+      ? TRANSMIT_REPLIES[G.transmitStep - 1]
+      : 'the coast is listening…';
+  txt(ctx, reply, rect.x + rect.w / 2, rect.y + 246, 16,
+    G.transmitStep > 0 || G.transmitted ? PAL.green : PAL.ivoryDim, 'center', SANS, 'normal');
+  // the four motif keys
+  for (const b of transmitButtons(rect)) {
+    if (b.id === 'close') continue;
+    const [motif, label, digit] = MOTIF_KEYS.find(([m]) => `tx-${m}` === b.id);
+    rr(ctx, b.x, b.y, b.w, b.h, 14);
+    ctx.fillStyle = G.hover === b.id ? '#1d5a6e' : '#174b5c';
+    ctx.fill();
+    ctx.strokeStyle = G.hover === b.id ? PAL.amberHot : PAL.brassDark;
+    ctx.lineWidth = G.hover === b.id ? 3.5 : 2.5;
+    ctx.stroke();
+    icon(ctx, motif, b.x + b.w / 2, b.y + 44, 27, PAL.amberHot);
+    txt(ctx, label, b.x + b.w / 2, b.y + 88, 19, PAL.ivory, 'center', SANS);
+    txt(ctx, digit, b.x + b.w - 16, b.y + 18, 14, PAL.ivoryDim, 'center', MONO);
+  }
+  txt(ctx, G.transmitted ? 'LOCK 5 OPEN ✓ — the door is yours' : `sent ${G.transmitStep}/5 · a wrong key restarts the sign-off`,
+    rect.x + rect.w / 2, rect.y + rect.h - 40, 16,
+    G.transmitted ? PAL.green : PAL.ivoryDim, 'center', SANS);
+  txt(ctx, 'click the motif keys, or press 1–4 · Esc steps back to the room',
+    rect.x + rect.w / 2, rect.y + rect.h - 16, 14, PAL.ivoryDim, 'center', SANS, 'normal');
+}
+
 // ---- clue journal --------------------------------------------------------------
 
 function journalButtons(rect) {
@@ -427,21 +509,21 @@ function journalButtons(rect) {
 // off as they are earned, sealed entries still blank. J toggles it.
 function drawJournalPanel(ctx, rect) {
   panelShell(ctx, rect, 'CLUE JOURNAL — STATION LOG', 0.3);
-  txt(ctx, `four locks · every clue hidden in plain sight · keepsakes ${keepsakesFound()}/3 ★`,
-    rect.x + rect.w / 2, rect.y + 66, 16, PAL.ivoryDim, 'center', SANS, 'normal');
+  txt(ctx, `five locks · every clue hidden in plain sight · keepsakes ${keepsakesFound()}/3 ★`,
+    rect.x + rect.w / 2, rect.y + 62, 16, PAL.ivoryDim, 'center', SANS, 'normal');
   journalEntries().forEach((entry, i) => {
-    const ey = rect.y + 92 + i * 60;
-    rr(ctx, rect.x + 36, ey, rect.w - 72, 50, 8);
+    const ey = rect.y + 80 + i * 52;
+    rr(ctx, rect.x + 36, ey, rect.w - 72, 44, 8);
     ctx.fillStyle = entry.known ? 'rgba(255,233,184,0.13)' : 'rgba(4,20,28,0.55)';
     ctx.fill();
     ctx.strokeStyle = entry.known ? PAL.brass : 'rgba(138,100,37,0.45)';
     ctx.lineWidth = 1.8;
     ctx.stroke();
-    txt(ctx, entry.known ? '✓' : '🔒', rect.x + 62, ey + 26, 20,
+    txt(ctx, entry.known ? '✓' : '🔒', rect.x + 62, ey + 23, 20,
       entry.known ? PAL.green : PAL.ivoryDim, 'center', SANS);
-    txt(ctx, entry.lock, rect.x + 92, ey + 16, 15,
+    txt(ctx, entry.lock, rect.x + 92, ey + 14, 15,
       entry.known ? PAL.amberHot : PAL.ivoryDim, 'left', SANS);
-    txt(ctx, entry.text, rect.x + 92, ey + 37, 15.5,
+    txt(ctx, entry.text, rect.x + 92, ey + 33, 15.5,
       entry.known ? PAL.ivory : 'rgba(203,189,156,0.75)', 'left', SANS, 'normal');
   });
   txt(ctx, 'J or Esc closes the journal', rect.x + rect.w / 2, rect.y + rect.h - 18,
@@ -456,6 +538,7 @@ export function panelButtons() {
   if (G.panel === 'cabinet') return cabinetButtons(rect);
   if (G.panel === 'dial') return dialButtons(rect);
   if (G.panel === 'decoder') return decoderButtons(rect);
+  if (G.panel === 'transmit') return transmitButtons(rect);
   if (G.panel === 'journal') return journalButtons(rect);
   return keypadButtons(rect);
 }
@@ -470,6 +553,7 @@ export function drawPanel(ctx, t) {
   if (G.panel === 'cabinet') drawCabinetPanel(ctx, rect);
   else if (G.panel === 'dial') drawDialPanel(ctx, rect, t);
   else if (G.panel === 'decoder') drawDecoderPanel(ctx, rect);
+  else if (G.panel === 'transmit') drawTransmitPanel(ctx, rect, t);
   else if (G.panel === 'journal') drawJournalPanel(ctx, rect);
   else drawKeypadPanel(ctx, rect);
   ctx.restore();

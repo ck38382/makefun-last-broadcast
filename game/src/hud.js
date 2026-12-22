@@ -40,12 +40,12 @@ export function drawHud(ctx, t) {
   // timer
   txt(ctx, 'TIME', 806, 18, 12, PAL.ivoryDim, 'center', SANS);
   txt(ctx, fmtTime(G.elapsed), 806, 42, 26, PAL.ivory, 'center', MONO);
-  // locks with four pips
-  txt(ctx, `LOCKS ${locksSolved()}/4`, 902, 18, 12, PAL.ivoryDim, 'center', SANS);
-  for (let i = 0; i < 4; i++) {
-    const cx = 860 + i * 28;
+  // locks with five pips
+  txt(ctx, `LOCKS ${locksSolved()}/5`, 902, 18, 12, PAL.ivoryDim, 'center', SANS);
+  for (let i = 0; i < 5; i++) {
+    const cx = 858 + i * 24;
     ctx.beginPath();
-    ctx.arc(cx, 42, 10, 0, Math.PI * 2);
+    ctx.arc(cx, 42, 9, 0, Math.PI * 2);
     ctx.fillStyle = i < locksSolved() ? PAL.green : '#12303e';
     ctx.fill();
     ctx.strokeStyle = i < locksSolved() ? PAL.green : PAL.brassDark;
@@ -207,7 +207,7 @@ export function startButton() {
 }
 
 export function winButton() {
-  return { id: 'again', x: 540, y: 476, w: 200, h: 54 };
+  return { id: 'again', x: 540, y: 488, w: 200, h: 54 };
 }
 
 function screenShell(ctx, rect) {
@@ -244,13 +244,13 @@ export function drawStart(ctx) {
   const rect = { x: 330, y: 118, w: 620, h: 452 };
   screenShell(ctx, rect);
   txt(ctx, 'THE LAST BROADCAST', 640, rect.y + 58, 44, PAL.amberHot, 'center');
-  txt(ctx, 'a one-room escape above the clouds', 640, rect.y + 96, 18, PAL.ivoryDim, 'center', 'Georgia, serif', 'italic');
+  txt(ctx, 'a cloud-top radio station · one final transmission', 640, rect.y + 96, 18, PAL.ivoryDim, 'center', 'Georgia, serif', 'italic');
   txt(ctx, 'Sunset. The Night Service signed off mid-song, the studio door', 640, rect.y + 142, 19, PAL.ivory, 'center', SANS, 'normal');
   txt(ctx, 'sealed itself, and the signal died. Restore the broadcast —', 640, rect.y + 170, 19, PAL.ivory, 'center', SANS, 'normal');
   txt(ctx, 'the door only opens for a station that is back on air.', 640, rect.y + 198, 19, PAL.ivory, 'center', SANS, 'normal');
   const lines = [
     '•  Click the room to investigate. Clues hide in plain sight.',
-    '•  Four locks: combination, tuning dial, decoder card, door code.',
+    '•  Five locks: combination, dial, decoder card, door code, sign-off.',
     '•  Select an inventory item, then click where it belongs.',
     '•  Find 3 keepsakes ★ · J opens the clue journal · H hint.',
   ];
@@ -262,23 +262,24 @@ export function drawStart(ctx) {
 }
 
 export function drawWin(ctx) {
-  const rect = { x: 380, y: 150, w: 520, h: 392 };
+  const rect = { x: 380, y: 132, w: 520, h: 424 };
   screenShell(ctx, rect);
   txt(ctx, 'SIGNAL RESTORED', 640, rect.y + 56, 42, PAL.green, 'center');
   txt(ctx, 'The Night Service is back on air — and so are you,', 640, rect.y + 98, 18, PAL.ivory, 'center', SANS, 'normal');
   txt(ctx, 'stepping out over a sea of clouds at sunset.', 640, rect.y + 124, 18, PAL.ivory, 'center', SANS, 'normal');
   const rows = [
     ['Escape time', fmtTime(G.elapsed)],
+    ['Final transmission', 'sent ✓ +200'],
     ['Keepsakes found', `${keepsakesFound()} / 3 ★`],
     ['Hints used', String(G.hintsUsed)],
     ['Score', String(score())],
   ];
   rows.forEach(([label, value], i) => {
-    const y = rect.y + 162 + i * 36;
-    txt(ctx, label, rect.x + 110, y, 20, PAL.ivoryDim, 'left', SANS, 'normal');
-    txt(ctx, value, rect.x + rect.w - 110, y, 24, PAL.amberHot, 'right', MONO);
+    const y = rect.y + 156 + i * 30;
+    txt(ctx, label, rect.x + 110, y, 19, PAL.ivoryDim, 'left', SANS, 'normal');
+    txt(ctx, value, rect.x + rect.w - 110, y, 22, PAL.amberHot, 'right', MONO);
   });
-  txt(ctx, `Ending: ${endingTitle()}`, 640, rect.y + 292, 21, PAL.amberHot, 'center');
-  txt(ctx, `Rank: ${rank()}`, 640, rect.y + 320, 18, PAL.ivory, 'center', SANS, 'normal');
+  txt(ctx, `Ending: ${endingTitle()}`, 640, rect.y + 314, 21, PAL.amberHot, 'center');
+  txt(ctx, `Rank: ${rank()}`, 640, rect.y + 340, 18, PAL.ivory, 'center', SANS, 'normal');
   bigButton(ctx, winButton(), '↻  PLAY AGAIN');
 }
